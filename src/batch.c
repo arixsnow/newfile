@@ -586,7 +586,7 @@ static bool report_one(struct op *op, const struct file_spec *spec)
     return ok && !op->leftover;
 }
 
-/* fd is empty unless filled.  Returns 0, or -1 with errno set. */
+/* fd is empty unless filled. */
 static int apply_size(int fd, off_t target, bool sparse, bool tail_hole,
                       bool filled)
 {

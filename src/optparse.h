@@ -5,7 +5,7 @@
  * can be found in the LICENSE file.
  */
 
-/* optparse.h - declarations for the command-line option parser */
+/* optparse.h - command-line option parser */
 
 #ifndef NEWFILE_OPTPARSE_H
 #define NEWFILE_OPTPARSE_H

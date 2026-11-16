@@ -99,7 +99,7 @@ static void temp_fill(char *suffix)
     }
 }
 
-/* *name_out is to free.  Returns 0, or -1 with errno set. */
+/* *name_out is to free. */
 static int temp_make(const char *target, size_t slot,
                      int (*make)(const char *name, struct make_ctx *mc),
                      struct make_ctx *mc, char **name_out)
@@ -182,7 +182,7 @@ int place_create(const char *path, mode_t mode, size_t slot, int *fd_out)
     return 0;
 }
 
-/* *tmppath_out is to free.  Returns 0, or -1 with errno set. */
+/* *tmppath_out is to free. */
 int place_temp(const char *target, mode_t mode, size_t slot, int *fd_out,
                char **tmppath_out)
 {
@@ -197,7 +197,7 @@ int place_temp(const char *target, mode_t mode, size_t slot, int *fd_out,
     return 0;
 }
 
-/* *tmppath_out is to free.  Returns 0, or -1 with errno set. */
+/* *tmppath_out is to free. */
 int place_temp_link(int fd, const char *target, size_t slot, char **tmppath_out)
 {
     struct make_ctx mc;
@@ -210,7 +210,7 @@ int place_temp_link(int fd, const char *target, size_t slot, char **tmppath_out)
     return temp_make(target, slot, make_fdlink, &mc, tmppath_out);
 }
 
-/* *tmppath_out is to free.  Returns 0, or -1 with errno set. */
+/* *tmppath_out is to free. */
 int place_temp_alias(const char *src, const struct stat *st, size_t slot,
                      char **tmppath_out)
 {
@@ -253,7 +253,6 @@ int place_commit(const char *tmp, const char *target, size_t slot,
     return place_over(tmp, target, slot);
 }
 
-/* Returns 0, or -1 with errno set. */
 static int place_over(const char *tmp, const char *target, size_t slot)
 {
     sigset_t old;
@@ -284,7 +283,6 @@ static int place_over(const char *tmp, const char *target, size_t slot)
     return -1;
 }
 
-/* Returns 0, or -1 with errno set. */
 int place_rename(const char *tmp, const char *target, size_t slot)
 {
     sigset_t old;

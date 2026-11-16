@@ -29,6 +29,7 @@ LISTING="a directory that cannot be listed fails that backup
 the failed backup is reported
 its target is left as it was
 the next operand lists the directory again"
+STDFDS="with stdout and stderr closed no file is opened as descriptor 1 or 2"
 
 skip_each() {
     while read -r d; do
@@ -54,7 +55,8 @@ if ! need_strace; then
 $PROBE
 $RACE
 $HOLDER
-$LISTING" "$T_WHY"
+$LISTING
+$STDFDS" "$T_WHY"
     tap_done
 fi
 
@@ -203,5 +205,22 @@ check_rc "a directory that cannot be listed fails that backup" 1
 check_err "the failed backup is reported" "cannot back up '$CASE/nl/a'"
 check_content "its target is left as it was" old nl/a
 check_content "the next operand lists the directory again" old nl/b.~6~
+
+begin stdfds
+printf 'old' >sf_a
+# shellcheck disable=SC2016
+printf 'seed' | strace -f -qq -o sf1.log -e trace=openat,memfd_create \
+    sh -c 'exec "$0" "$@" >&- 2>&-' "$NEWFILE" -v -f --backup=numbered \
+    --template=- "$CASE/sf_a" "$CASE/sf_b" 2>"$T_ERR"
+# shellcheck disable=SC2016
+strace -f -qq -o sf2.log -e trace=openat \
+    sh -c 'exec "$0" "$@" >&- 2>&-' "$NEWFILE" -v "$CASE/sf_c" 2>>"$T_ERR"
+if [ "$(cat sf1.log sf2.log | grep -cF "\"$CASE/")" -eq 0 ]; then
+    bail "the trace saw no file being opened: $(head -n 1 "$T_ERR")"
+fi
+# The dynamic loader opens and closes its own files before main().
+check_eq "$STDFDS" "" \
+    "$(cat sf1.log sf2.log | grep -F -e "\"$CASE" -e 'memfd_create(' |
+        grep -E ' = [12]$')"
 
 tap_done

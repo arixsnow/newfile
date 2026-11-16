@@ -243,7 +243,7 @@ void flush_stop(void)
 #endif
 }
 
-/* Returns 0, or -1 with errno set. */
+/* A directory that cannot be opened for reading counts as flushed. */
 int flush_dir(const char *dir)
 {
     int fd, err;

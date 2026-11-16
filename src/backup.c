@@ -134,7 +134,6 @@ static bool backup_split(const char *name, size_t *baselen, const char **digits)
     return true;
 }
 
-/* Returns 0, or -1 with errno set. */
 static int backup_dir_list(struct backup_dir *bd)
 {
     DIR *dp;
@@ -283,7 +282,7 @@ void backup_cache_reset(void)
     nbackups = 0;
 }
 
-/* *best_out is to free, or NULL.  Returns 0, or -1 with errno set. */
+/* *best_out is to free, or NULL. */
 static int backup_best(const char *filepath, char **best_out)
 {
     const struct backup_dir *bd;
@@ -444,7 +443,7 @@ static char *backup_name(const char *filepath, const char *digits)
     return name;
 }
 
-/* Arms name in PENDING_BACKUP.  Returns 0, or -1 with errno set. */
+/* Arms name in PENDING_BACKUP. */
 static int backup_link(const char *filepath, const char *name,
                        const struct stat *st)
 {
@@ -461,7 +460,7 @@ static int backup_link(const char *filepath, const char *name,
     return ret;
 }
 
-/* *backup_name_out is to free.  Returns 0, or -1 with errno set. */
+/* *backup_name_out is to free. */
 static int backup_numbered(const char *filepath, const struct stat *st,
                            char **digits, char **backup_name_out)
 {

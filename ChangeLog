@@ -1,3 +1,26 @@
+2026-11-16  Arka Mondal  <arka@arkamondal.net>
+
+	* doc/newfile.1: Keep the guarantees and the subsections Existing
+	files, Mode and Paths in DESCRIPTION.  Move the system calls and
+	flags newfile uses to NOTES, under Creation, Persistence and
+	Signals.  New section BUGS for the fsync(2) caveat.  Put SEE ALSO
+	last.  Describe signal handling, the -- argument, symbolic modes
+	starting from 0 and invalid backup controls.  Name the --reference
+	argument rfile and the --template argument source.  Use "hole" for
+	an unallocated range throughout.  Date the page in ISO 8601, start
+	each sentence on its own source line, and set the examples with EX
+	and EE.  Replace the sparse swap file example, and add one that
+	reads standard input.
+	* README.md: Reword the summary, the examples and the build notes.
+	* src/options.c (options): Reword the option descriptions.  Name the
+	--reference argument rfile and the --template argument source.
+	(notes): Keep only the mode, size and backup control syntax, and
+	refer to newfile(1).
+	(summary): New.
+	(options_usage): Wrap the summary line to the output width.
+	* tests/cases/syscalls.sh (stdfds): New check that, with stdout and
+	stderr closed, no file is opened as descriptor 1 or 2.
+
 2026-11-12  Arka Mondal  <arka@arkamondal.net>
 
 	* tests/cases/root.sh (fuse): Serve passthrough_ll from a tmpfs of

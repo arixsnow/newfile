@@ -79,9 +79,9 @@ $FUSE
 EOF
 }
 
-# passthrough_ll tells files apart by inode number alone, so it serves a
-# tmpfs of its own. Over bindfs on ext4, a removed file's number can come
-# back while the server still holds the old file.
+# passthrough_ll identifies a file by its inode number. A source on bindfs
+# over ext4 can reuse a removed file's number while the server still holds
+# that file, so the source is a tmpfs of its own.
 fuse_up() {
     if ! { mkdir "$FUSE_DIR" &&
             mount -t tmpfs -o size=1m tmpfs "$FUSE_DIR"; } 2>"$T_ERR"; then

@@ -5,7 +5,7 @@
  * can be found in the LICENSE file.
  */
 
-/* main.c - create file(s) with specified attributes */
+/* main.c - parse the command line, open the template, run the batches */
 
 #include "newfile.h"
 #include "batch.h"
@@ -62,6 +62,10 @@ int main(int argc, char **argv)
     return ok ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 
+/*
+ * Puts /dev/null on a closed stdout or stderr, so that no file opened later
+ * takes descriptor 1 or 2.  Read-only, so a write to it still fails.
+ */
 static void reserve_std_fds(void)
 {
     int fd, nfd;

@@ -19,7 +19,6 @@
 #define IO_BUFSIZE_MIN 131072
 #define IO_BUFSIZE_MAX 1048576
 
-/* Returns 0, or -1 with errno set. */
 int io_write(int fd, const char *buf, size_t len)
 {
     ssize_t nwritten;
@@ -41,7 +40,7 @@ int io_write(int fd, const char *buf, size_t len)
     return 0;
 }
 
-/* Leaves the file offset alone.  Returns 0, or -1 with errno set. */
+/* Leaves the file offset alone. */
 int io_pwrite(int fd, const char *buf, size_t len, off_t off)
 {
     ssize_t nwritten;
@@ -89,7 +88,7 @@ char *io_bufalloc(size_t size)
     return malloc(size);
 }
 
-/* Leaves the file offset alone.  Returns 0, or -1 with errno set. */
+/* Leaves the file offset alone. */
 int io_fill(int fd, off_t off, off_t len)
 {
     char *buf;

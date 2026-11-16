@@ -54,7 +54,6 @@ char *path_dir(const char *path)
     return dir;
 }
 
-/* Returns 0, or -1 with errno set. */
 int path_make_parents(const char *path)
 {
     char *buf, *p, *parent;
@@ -105,7 +104,7 @@ int path_make_parents(const char *path)
     return 0;
 }
 
-/* Returns 0, or -1 with errno set, ENOTDIR for a non-directory. */
+/* errno is ENOTDIR for a path that is not a directory. */
 static int ensure_directory(const char *path)
 {
     struct stat st;

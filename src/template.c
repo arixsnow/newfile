@@ -54,7 +54,6 @@ static int copy_zeros(int dst_fd, int src_fd, off_t size);
 static int spool_open(void);
 static int spool(int src_fd, int *fd_out, off_t *size_out);
 
-/* Returns 0, or -1 with errno set. */
 static int copy_stream(int dst_fd, int src_fd)
 {
     char *buf;
@@ -88,7 +87,6 @@ static int copy_stream(int dst_fd, int src_fd)
     return 0;
 }
 
-/* Returns 0, or -1 with errno set. */
 static int copy_extents(int dst_fd, int src_fd, off_t size)
 {
     struct copy_buf cb;
@@ -196,7 +194,6 @@ static bool tail_zero(int fd, off_t size)
            && all_zero(buf, len);
 }
 
-/* Returns 0, or -1 with errno set. */
 static int copy_zeros(int dst_fd, int src_fd, off_t size)
 {
     struct stat st;
@@ -294,7 +291,6 @@ static int spool_open(void)
     return fd;
 }
 
-/* Returns 0, or -1 with errno set. */
 static int spool(int src_fd, int *fd_out, off_t *size_out)
 {
     struct stat st;

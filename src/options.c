@@ -33,30 +33,28 @@ struct option_def {
 };
 
 static const struct option_def options[] = {
-    {"mode", "mode", "set file permission bits (octal or symbolic)", 'm',
+    {"mode", "mode", "set the mode, octal or symbolic", 'm', OPT_REQUIRED,
+     true},
+    {"owner", "owner[:group]", "set the owner, the group, or both", 'o',
      OPT_REQUIRED, true},
-    {"owner", "owner[:group]", "set file ownership (may require privileges)",
-     'o', OPT_REQUIRED, true},
-    {"reference", "file", "use file's mode instead of specifying -m",
-     OPTVAL_REFERENCE, OPT_REQUIRED, true},
-    {"size", "size", "fill file with NUL bytes to size", 's', OPT_REQUIRED,
-     true},
-    {"sparse", NULL, "with -s, create a sparse file instead", OPTVAL_SPARSE,
+    {"reference", "rfile", "use the mode of rfile", OPTVAL_REFERENCE,
+     OPT_REQUIRED, true},
+    {"size", "size", "set the size, adding NUL bytes", 's', OPT_REQUIRED, true},
+    {"sparse", NULL, "with -s, add a hole instead of NUL bytes", OPTVAL_SPARSE,
      OPT_NONE, true},
-    {"template", "file", "copy content from file (- for stdin)",
+    {"template", "source", "copy the content of source (- for standard input)",
      OPTVAL_TEMPLATE, OPT_REQUIRED, true},
-    {"parents", NULL, "create parent directories as needed", 'p', OPT_NONE,
-     true},
-    {"force", NULL, "replace the file if it already exists", 'f', OPT_NONE,
-     true},
-    {"backup", "control", "make backup before replacing with -f", OPTVAL_BACKUP,
-     OPT_OPTIONAL, false},
-    {NULL, NULL, "like --backup with no control argument", 'b', OPT_NONE, true},
-    {"absolute", NULL, "apply the file mode exactly, bypassing the umask", 'A',
+    {"parents", NULL, "create missing parent directories", 'p', OPT_NONE, true},
+    {"force", NULL, "replace an existing file", 'f', OPT_NONE, true},
+    {"backup", "control", "with -f, keep the old file under a backup name",
+     OPTVAL_BACKUP, OPT_OPTIONAL, false},
+    {NULL, NULL, "same as --backup without control", 'b', OPT_NONE, true},
+    {"absolute", NULL, "apply the mode exactly, without the umask", 'A',
      OPT_NONE, true},
-    {"verbose", NULL, "explain what is being done", 'v', OPT_NONE, true},
-    {"help", NULL, "display this help and exit", OPTVAL_HELP, OPT_NONE, false},
-    {"version", NULL, "output version information and exit", OPTVAL_VERSION,
+    {"verbose", NULL, "print a line for each file created", 'v', OPT_NONE,
+     true},
+    {"help", NULL, "print this help and exit", OPTVAL_HELP, OPT_NONE, false},
+    {"version", NULL, "print version information and exit", OPTVAL_VERSION,
      OPT_NONE, false},
 };
 
@@ -64,25 +62,24 @@ static const struct option_def options[] = {
 
 #define SYNOPSIS_MAX ((NOPTIONS * 64) + 16)
 
+static const char summary[] =
+    "Create files with a given mode, owner, size and content.";
+
 static const char *const notes[] = {
     "Long options must be spelled in full.",
     "",
-    "mode is octal (e.g. 0755) or symbolic (e.g. u=rwx,g=rx,o=r).",
-    "Symbolic format: [ugoa...][=+-][rwxst...][,...]",
-    "Default mode is a=rw if -m is not specified.",
+    "mode is octal, from 0 to 7777, or comma-separated symbolic clauses"
+    " [ugoa...][=+-][rwxst...] applied to mode 0.  The default is a=rw."
+    "  The umask applies unless -A is given.",
     "",
-    "With -s, the file is filled with NUL bytes by default.",
-    "Use --sparse to create a sparse (hole) file instead.",
+    "size is a decimal number with an optional suffix K, M or G, for powers"
+    " of 1024.",
     "",
-    "Backup control values: none (or off), numbered (or t),",
-    "existing (or nil), simple (or never).",
-    "Default control value is $VERSION_CONTROL, or 'existing' if unset.",
+    "control is none (off), numbered (t), existing (nil) or simple (never)."
+    "  The default is $VERSION_CONTROL, or existing if it is unset.",
     "",
-    "By default, an existing file is never touched.  Use -f to replace it.",
-    "A file appears with its final mode, owner and content, or not at all.",
-    "When a filesystem cannot rename without replacing and the file cannot",
-    "be hard-linked either, an empty file with mode 0600 holds the name",
-    "until the finished file replaces it.",
+    "Without -f, an existing file is not replaced.  A file appears under its"
+    " name only when it is complete.  See newfile(1).",
     "",
 };
 
@@ -130,7 +127,9 @@ void options_usage(int status)
         exit(status);
     }
 
-    fputs("\nCreate files with specified attributes.\n\n", stdout);
+    fputc('\n', stdout);
+    put_wrapped(stdout, summary, 0, 0, width);
+    fputc('\n', stdout);
 
     desc_col = 0;
     for (i = 0; i < NOPTIONS; i++) {

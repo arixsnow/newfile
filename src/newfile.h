@@ -7,6 +7,11 @@
 
 /* newfile.h - what every source file includes first */
 
+/*
+ * Unless its comment says otherwise, a function returning int returns 0 on
+ * success, or -1 with errno set.
+ */
+
 #ifndef NEWFILE_H
 #define NEWFILE_H
 

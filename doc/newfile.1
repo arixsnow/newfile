@@ -1,453 +1,629 @@
 .\" Copyright (c) 2026, Arka Mondal. All rights reserved.
 .\" Use of this source code is governed by a BSD-style license that
 .\" can be found in the LICENSE file.
-.TH NEWFILE 1 "November 2026" "newfile 0.3.0" "User Commands"
+.TH NEWFILE 1 2026-11-15 "newfile 0.3.0" "User Commands"
 .SH NAME
-newfile \- create files with specified attributes
+newfile \- create files with a given mode, owner, size and content
 .SH SYNOPSIS
 .B newfile
 [\fB\-Abfpv\fR] [\fB\-m\fR \fImode\fR] [\fB\-o\fR \fIowner\fR[:\fIgroup\fR]]
 [\fB\-s\fR \fIsize\fR]
 .br
 .in +8n
-[\fB\-\-reference\fR=\fIfile\fR] [\fB\-\-sparse\fR]
-[\fB\-\-template\fR=\fIfile\fR] \fIfile\fR ...
+[\fB\-\-reference\fR=\fIrfile\fR] [\fB\-\-sparse\fR]
+[\fB\-\-template\fR=\fIsource\fR] \fIfile\fR ...
 .in
 .SH DESCRIPTION
 .B newfile
 creates each
 .I file
-with the mode, ownership, size and initial content given on the command
-line, in a single invocation.
-.PP
-No
+as a regular file with the requested content, owner and mode.
+A file appears under its name only once all three are set,
+and a file that fails at any step does not appear.
+An interrupted run leaves each file as it was or complete.
+Exit status 0 means that every
 .I file
-has a name until it is finished.  Each is filled, then given its owner,
-and its mode goes on last, because writing and
-.BR chown (2)
-both clear the set-user-ID and set-group-ID bits.  Any content is
-flushed with
-.BR fsync (2)
-before the file is named, so a reader finds either nothing or the
-finished file.  A file that fails at any step never appears, and an
-interrupted run leaves each file either as it was or finished.  Where
-the system cannot create a file without a name, or
-.B \-o
-gives the file to another user, it is built under a temporary name
-starting with
-.B .newfile.\&
-in the same directory.  It stays at mode 0600 until its content and
-owner are final, and only a crash or
+and its name have been flushed to storage.
+.P
+While it runs,
+.B newfile
+can create names of the form
+.BI .newfile. XXXXXX
+in the directory of
+.IR file .
+They are removed before it exits.
+A crash,
 .B SIGKILL
-can leave it behind.  A temporary name the filesystem refuses to remove
-is reported as an error.
-.PP
-Once the file is named,
-.B newfile
-flushes it again, along with every directory that gained a name.  An
-exit status of 0 means each
+or a real-time signal can leave one behind (see
+.B Signals
+under NOTES),
+and a name the filesystem refuses to remove is reported as an error.
+.SS Existing files
+Without
+.BR \-f ,
+an existing
 .I file
-will survive a crash or power loss, to the extent that the system's
-.BR fsync (2)
-writes through to the storage device.
-.PP
-By default an existing
+is not replaced.
+When two processes create the same path,
+one succeeds and the other fails with
+.BR EEXIST .
+.P
+With
+.BR \-f ,
+the replacement is renamed over
 .I file
-is not replaced.  The name is given by a call that fails if the name is
-taken, so if two processes race to create the same path, only one
-succeeds.  When the filesystem has no such call and the file cannot be
-hard-linked either, an empty file with mode 0600 takes the name first,
-and the finished file then replaces it.  A reader can see that empty
-file for a moment.  Pass
-.B \-f
-to replace an existing file.  The replacement is committed with
+with
 .BR rename (2),
-which is atomic in the same way.
-.PP
-An operand ending in a slash names a directory and is rejected, because
-.B newfile
-creates only regular files.  Paths are otherwise handed to the system
-as typed, so a
-.B ..
-component follows a symbolic link rather than cancelling the name in
-front of it.
-.PP
-If
+so a reader, or a crash, finds either the old file or the new one.
+.P
+On a filesystem that supports neither an exclusive rename nor
+.BR link (2),
+a reader can see an empty placeholder under the name
+before the file is complete (see
+.B Creation
+under NOTES).
+.SS Mode
+Without
 .B \-m
-is not given, the mode defaults to
-.BR a=rw .
-The process umask applies to it, or the directory's default ACL where
-it has one, as for any new file.  Pass
-.B \-A
-to apply the requested bits exactly.
-.PP
-Long options must be spelled in full.  Options may appear before or
-after the file operands.
+or
+.BR \-\-reference ,
+the requested mode is
+.B a=rw
+(0666).
+The umask, or the default ACL of the directory where one exists,
+applies to the permission bits as it does for
+.BR open (2).
+Set-user-ID, set-group-ID and sticky bits are applied as requested,
+subject to the rules of
+.BR chmod (2).
+The mode is applied after the content and the owner,
+so these bits are not cleared by the writes or by
+.BR chown (2).
+With
+.BR \-A ,
+the requested mode is applied exactly.
+.SS Paths
+.B newfile
+creates only regular files.
+An operand that ends in a slash is rejected with
+.BR EISDIR .
+Other operands are passed to the kernel unchanged,
+so a \fB..\fR component after a symbolic link
+refers to the parent of the link's target.
 .SH OPTIONS
+Long options must be spelled in full.
+Options may appear before or after the operands.
+The argument
+.B \-\-
+ends the options.
 .TP
 \fB\-m\fR, \fB\-\-mode\fR=\fImode\fR
-Set the file permission bits.
+Set the requested mode.
 .I mode
-may be octal (e.g.\& \fB0755\fR) or symbolic (e.g.\&
-\fBu=rwx,g=rx,o=r\fR).  The symbolic syntax is
-\fB[ugoa...][=+-][rwxst...][,...]\fR, a subset of the
-.BR chmod (1)
-syntax.  Each clause takes a single operator.  The
+is octal, from 0 to 7777, or symbolic.
+A symbolic
+.I mode
+is a comma-separated list of clauses of the form
+\fB[ugoa...][=+\-][rwxst...]\fR,
+applied in order to an initial mode of 0.
+Each clause has exactly one operator.
+A clause without
+.BR u ,
+.BR g ,
+.B o
+or
+.B a
+applies to all of them.
+The
 .BR chmod (1)
 permission letters
 .BR X ,
 .BR u ,
-.BR g ,
+.B g
 and
 .B o
-are not accepted.  A clause without a who letter applies to all
-users, as if
-.B a
-were given.
+are not accepted.
 .TP
-\fB\-\-reference\fR=\fIfile\fR
-Copy the mode of
-.I file
-rather than spelling it out with
+\fB\-\-reference\fR=\fIrfile\fR
+Use the mode of
+.IR rfile ,
+following symbolic links, as the requested mode.
+The umask applies as for
 .BR \-m .
-The copied mode is subject to the umask, like a mode given with
-.BR \-m .
-Combine with
-.B \-A
-to copy the mode exactly.
-Mutually exclusive with
+With
+.BR \-A ,
+the mode is copied exactly.
+Cannot be combined with
 .BR \-m .
 .TP
 \fB\-A\fR, \fB\-\-absolute\fR
-Apply the mode supplied with
-.B \-m
-(or the default mode) exactly, with no bits cleared by the umask or a
-default ACL.  Only the file mode is affected.  Parent directories created
-with
+Apply the requested mode exactly, without the umask or a default ACL.
+Directories created by
 .B \-p
-remain subject to the umask.
+still get the umask.
 .TP
 \fB\-o\fR, \fB\-\-owner\fR=\fIowner\fR[:\fIgroup\fR]
-Set the file owner, and optionally the group, of each new file, using
-the ordering described above.  Any set-user-ID or set-group-ID bits
-requested with
-.B \-m
-survive, because the mode is applied after the ownership and
-.BR chown (2)
-clears them.
+Set the owner, the group, or both.
 .I owner
 and
 .I group
-may each be a name or a numeric ID.  A colon must be followed by a
-group, so
-.B \-o
-.I owner:
-is rejected rather than treated as
-.B \-o
-.IR owner .
-Changing ownership generally requires appropriate privileges.
+are each looked up as a name first, then read as a numeric ID.
+.BI : group
+sets only the group.
+A colon must be followed by a group, so
+.IB owner :
+is rejected.
+The owner is set before the mode,
+so set-user-ID and set-group-ID bits requested with
+.B \-m
+are kept.
+As described in
+.BR chown (2),
+changing the owner requires
+.BR CAP_CHOWN ,
+and without it the group can only be set to one of the caller's groups.
 .TP
 \fB\-s\fR, \fB\-\-size\fR=\fIsize\fR
-Fill the new file with NUL bytes to the given
-.IR size .
-Suffixes
+Set the file size to
+.I size
+bytes.
+.I size
+is a decimal number with an optional suffix
 .BR K ,
-.BR M ,
-and
-.B G
-are supported, using powers of 1024.
-Use
-.B \-\-sparse
-to create a sparse file instead of writing NUL bytes.
+.B M
+or
+.BR G ,
+in either case, for powers of 1024.
 .IP
+The bytes that
+.B \-s
+adds form a hole if
+.B \-\-sparse
+is given, or if
+.B \-\-template
+is given and
+.I source
+ends in a hole.
+Otherwise they are NUL bytes, allocated with
+.BR fallocate (2)
+where the filesystem supports it and written otherwise.
 With
 .BR \-\-template ,
-the size applies to the copy.  A
+a
 .I size
-below the template's truncates it.  Above it, the file grows by a
-sparse region if
-.B \-\-sparse
-is given or if the template itself ends inside one, and by NUL bytes
-otherwise.
+smaller than
+.I source
+truncates the copy.
 .TP
 .B \-\-sparse
-Produce the bytes that have no other source as a sparse region rather
-than as NUL bytes.  Such a region consumes no disk blocks on
-filesystems that support sparse files.  Only
-.B \-\-size
-produces such bytes, so without it this option has no effect and a
-warning is printed.
+Make the bytes added by
+.B \-s
+a hole.
+A hole occupies no disk blocks on filesystems that support holes.
+Without
+.BR \-s ,
+this option has no effect and a warning is printed.
 .TP
-\fB\-\-template\fR=\fIfile\fR
-Copy the contents of
-.I file
-into each new file.  The resulting size is the size of the template
+\fB\-\-template\fR=\fIsource\fR
+Copy the content of
+.I source
+into each
+.IR file .
+The size of each copy is the size of
+.I source
 unless
 .B \-s
-is given as well.
-Sparse regions of the template are reproduced as sparse regions,
-however many files are named.  Where the template's filesystem cannot
-report its gaps, blocks of zeros become gaps instead.  On a filesystem
-that reports no gaps where it has some, the copy keeps them only where
-the kernel's own copy does.
+is also given.
 If
-.I file
+.I source
 is
 .BR \- ,
 the content is read from standard input.
 .IP
-The template is opened once for the whole run, so a template that
-cannot be read, or is a directory, is reported before any file is
-created.  A source that cannot be read a second time, such as a pipe,
-is first copied to an anonymous file when several files are named.
+.I source
+is opened once, before any file is created.
+If it cannot be read, or is a directory,
+.B newfile
+exits with status 1 and creates no file.
+When more than one
+.I file
+is given and
+.I source
+cannot be read twice, as with a pipe,
+its content is first copied to an anonymous file.
 .IP
-A layout is reproduced only from a source that can be addressed as a
-whole file.  Standard input is read from wherever it is positioned, and
-is left just past what was copied.  One
-that has already been read from is copied as a plain stream, so any
-unwritten regions left in it become NUL bytes.
+Holes in
+.I source
+are reproduced in every copy when
+.I source
+is a regular file read from offset 0.
+Where the filesystem of
+.I source
+cannot report holes and
+.I source
+occupies fewer blocks than its size,
+each block of zeros becomes a hole.
+Where the filesystem reports no holes although the file has some,
+holes are kept only where
+.BR copy_file_range (2)
+keeps them.
+.IP
+Standard input is read from its current offset
+and is left just past the copied content.
+Standard input that is not at offset 0 is copied as a stream,
+so its holes become NUL bytes.
 .TP
 \fB\-p\fR, \fB\-\-parents\fR
-Create any missing parent directories along the target path, similar
-to
-.BR "mkdir \-p" .
-New directories receive mode
-.B 0777
-subject to the umask.
+Create the missing parent directories of
+.IR file ,
+as
+.B mkdir \-p
+does, with mode 0777 minus the umask.
 .TP
 \fB\-f\fR, \fB\-\-force\fR
 Replace
 .I file
-if it already exists.  The replacement is built beside the target and
-moved onto it with
-.BR rename (2),
-so a reader, or a crash, finds either the old file or the new one.  It
-carries the requested attributes exactly as a new file would.  If
+if it exists, as described under
+.BR "Existing files" .
+The replacement gets the requested attributes as a new file does.
+Without
 .B \-m
-is not given its mode is set to the default
-.BR a=rw .
+or
+.BR \-\-reference ,
+its mode is
+.BR a=rw ,
+not the mode of the old file.
 .IP
-Because the replacement is a different file, the path takes a new
-inode.  Other hard links to the old file go on naming the old content,
-and where
+The replacement is a new inode.
+Other hard links to the old file keep the old content.
+If
 .I file
-is a symbolic link it is the link that is replaced rather than its
-target.  Replacing also needs write permission on the directory holding
-.IR file ,
-which rewriting in place would not.
+is a symbolic link, the link is replaced, not its target.
+Replacing requires write permission on the directory that contains
+.IR file .
 .TP
 \fB\-\-backup\fR[\fB=\fIcontrol\fR]
-Before replacing with
+With
 .BR \-f ,
-give the existing file a second name.  Without
+give the existing
+.I file
+a second name before replacing it.
+Without
 .BR \-f ,
 this option has no effect and a warning is printed.
-The backup is a hard link made before
+.IP
+The backup is a hard link to the old file, made before the replacement,
+so
 .I file
-is replaced, so it holds the original inode and
+exists at every moment.
+If the backup cannot be made,
 .I file
-itself never stops existing.  If the backup cannot be made, nothing is
-replaced.  A backup already present under the chosen name is replaced.
-A crash cannot lose the old file.  At worst it leaves the old file with
-an extra name starting with
-.BR .newfile. ,
-which takes no extra space.  If the directory cannot be flushed, that
-name is kept, and a warning names it.  If another process puts a file
-at the path while
-.B newfile
-is replacing it, a filesystem that can exchange two names leaves that
-file under the extra name instead of the old one.  It is kept and
-reported as an error.  On other filesystems the final rename replaces
-it, as any rename would.
-Where old files take such names, a signal that arrives after the first
-of them, such as an interrupt from the terminal, takes effect only once
-the rest of its group of up to 64 files has been named and flushed, and
-the extra names removed.
+is not replaced.
 Only a regular file is backed up.
+For any other file type,
 .B newfile
-reports an error for a directory or symbolic link rather than
-backing it up.
+reports an error and leaves
+.I file
+in place.
+.IP
+Where the filesystem supports
+.B RENAME_EXCHANGE
+(see
+.BR rename (2)),
+the replacement and the old file swap names.
+The old file keeps a temporary name until the directory has been flushed,
+and the name is then removed.
+A crash can leave that name behind.
+It is an extra hard link and uses no space.
+If the directory cannot be flushed, the name is kept and a warning names it.
+If another process replaces
+.I file
+while
+.B newfile
+replaces it,
+the other process's file ends up under the temporary name
+instead of the old one.
+It is kept, and
+.B newfile
+reports an error.
+Without
+.BR RENAME_EXCHANGE ,
+the directory is flushed and the replacement is renamed over
+.IR file ,
+which replaces any file another process put there.
+.IP
+From the first swap in a batch, signals are held
+until every file of the batch is named and flushed
+and the temporary names are removed.
 .IP
 .I control
-selects the backup scheme:
+selects how the backup is named:
 .RS
 .TP
-.B none\fR (alias \fBoff\fR)
-Make no backup, even when
-.B \-\-backup
-is given.
+.BR none ", " off
+Make no backup.
 .TP
-.B numbered\fR (alias \fBt\fR)
-Append
-\fB.~\fIn\fR\fB~\fR,
+.BR numbered ", " t
+Append \fB.~\fIn\fB~\fR,
 where
 .I n
-is one more than the highest number already in use.
+is one more than the highest number in use.
 .TP
-.B existing\fR (alias \fBnil\fR)
-Use numbered when a numbered backup already exists, otherwise simple.
+.BR existing ", " nil
+Numbered if a numbered backup of
+.I file
+exists, simple otherwise.
 .TP
-.B simple\fR (alias \fBnever\fR)
+.BR simple ", " never
 Append
-.B ~
-to the file name.
+.BR ~ .
+An existing backup of that name is replaced.
 .RE
 .IP
-If
-.I control
-is omitted, the value of the
+Without
+.IR control ,
+the value of
 .B VERSION_CONTROL
-environment variable is consulted.  If that is also unset,
+is used, or
 .B existing
-is used.
+if it is unset.
+Any other value is an error.
 .TP
 .B \-b
-Equivalent to
+Same as
 .B \-\-backup
-with no
-.I control
-argument.
+without
+.IR control .
 .TP
 \fB\-v\fR, \fB\-\-verbose\fR
-Print a short message for each file as it is created.  The message
-names the backup when one is made.
+Print one line on standard output for each file created,
+naming the backup when one is made.
 .TP
-\fB\-\-help\fR
-Display a summary of options and exit.
+.B \-\-help
+Print a summary of the options and exit.
 .TP
-\fB\-\-version\fR
-Print version information and exit.
+.B \-\-version
+Print the version and license and exit.
 .SH EXIT STATUS
 .TP
 .B 0
-All files were processed successfully.
-.IP
-A file in
-.B TMPDIR
-that cannot be removed once it is open is only a warning, and leaves the
-status at 0.
+Every
+.I file
+was created or replaced.
+A warning alone does not change the status.
 .TP
 .B 1
-An error occurred for one or more files, or an unknown option was
-supplied.  A per-file failure does not stop processing of the remaining
-operands.
+At least one
+.I file
+failed, or the command line was invalid.
 .IP
-A write error on standard output or standard error also gives 1, once
-every file has been processed.
+An invalid option or option argument, a missing operand,
+or an unreadable
+.I rfile
+or
+.I source
+stops
+.B newfile
+before any file is created.
+A failure of one
+.I file
+does not stop the others.
+A write error on standard output or standard error
+gives status 1 after every file has been processed.
 .IP
-Exceeding the process file size limit is reported as an ordinary
-per-file error rather than terminating the run.
-.IP
-Three errors are reported after the file is already in place.  After a
-flush that fails once the file has its name, the name may not survive a
-crash.  A
+Three errors are reported for a file that is already complete under its name:
+.RS
+.IP \(bu 2
+A flush after naming failed, of the file or of its directory,
+so the name may not survive a crash.
+.IP \(bu 2
 .BR close (2)
-that fails is reported as well.  A temporary name starting with
-.B .newfile.\&
-that the filesystem refuses to remove is left in the file's directory.
-In each case the file itself is complete and correct.  A directory that
-cannot be opened for reading, and a filesystem that does not flush
-directories at all, are not errors.
+failed.
+.IP \(bu 2
+A temporary name could not be removed and is left in the directory.
+.RE
+.P
+On a terminating signal,
+.B newfile
+ends by that signal and has no exit status (see
+.B Signals
+under NOTES).
 .SH ENVIRONMENT
 .TP
 .B VERSION_CONTROL
-When
+The backup control used when
 .B \-b
 or
 .B \-\-backup
-is given without an explicit
-.IR control ,
-this variable selects the backup scheme.  Its recognized values are
-the same as the
-.I control
-argument to
-.BR \-\-backup .
-If unset,
-.B existing
-is used.
+is given without
+.IR control .
+It takes the same values as
+.IR control .
+Unset means
+.BR existing .
 .TP
 .B TMPDIR
-Directory for the anonymous file that holds a piped template, on systems
-where it cannot be kept in memory.  If unset,
-.B /tmp
-is used.  The file is removed as soon as it is open, and a warning names
-one that cannot be.
+Directory for the anonymous copy of a template that cannot be read twice,
+used where
+.BR memfd_create (2)
+is not available.
+Unset or empty means
+.IR /tmp .
+The copy is removed as soon as it is open.
+If it cannot be removed, a warning names it.
 .TP
 .B COLUMNS
-Width in columns for the
+Width of the
 .B \-\-help
-output.  A value below 40 or above 1000, or one that is not a decimal
-number, is ignored and 80 is used.  A word too long for the remaining
-space is left to overrun rather than broken.
-.SH EXAMPLES
-Create an executable shell script:
-.PP
-.RS
-.nf
-newfile \-m 0755 script.sh
-.fi
-.RE
-.PP
-Apply exact symbolic permissions, ignoring the umask:
-.PP
-.RS
-.nf
-newfile \-A \-m u=rw,g=r,o=r config.txt
-.fi
-.RE
-.PP
-Drop a private key into a directory that may not yet exist:
-.PP
-.RS
-.nf
-newfile \-p \-m 0600 \-o www\-data:www\-data /var/www/secrets/app.key
-.fi
-.RE
-.PP
-Allocate a 10 MiB sparse file (no disk blocks consumed):
-.PP
-.RS
-.nf
-newfile \-m 0600 \-s 10M \-\-sparse /tmp/swapfile
-.fi
-.RE
-.PP
-Copy the mode of an existing file onto a new one:
-.PP
-.RS
-.nf
-newfile \-\-reference=existing.conf new.conf
-.fi
-.RE
-.PP
-Seed a new file from a template:
-.PP
-.RS
-.nf
-newfile \-\-template=skeleton.conf \-m 0600 app.conf
-.fi
-.RE
-.PP
-Replace a file while keeping a numbered backup of the previous
-version:
-.PP
-.RS
-.nf
-newfile \-f \-\-backup=numbered \-m 0644 config.txt
-.fi
-.RE
-.SH SEE ALSO
-.BR chmod (1),
-.BR chown (1),
-.BR cp (1),
-.BR install (1),
-.BR touch (1),
-.BR truncate (1),
-.BR open (2),
+output, a decimal number from 40 to 1000.
+Any other value means 80.
+A word longer than the remaining width is not broken.
+.SH NOTES
+.SS Creation
+Each file is built in this order: content
+.RB ( \-\-template ,
+then
+.BR \-s ),
+owner
+.RB ( \-o ),
+mode.
+.P
+The file is built without a name, opened with
+.B O_TMPFILE
+in the directory of
+.IR file .
+It is built under a temporary name instead
+when the filesystem does not support
+.BR O_TMPFILE ,
+or when
+.B \-o
+names a user other than the effective user ID.
+With
+.BR \-f ,
+a file built without a name gets a temporary name
+before it is renamed over
+.IR file .
+A file under a temporary name has mode 0600
+until its content and owner are final.
+.P
+Without any of
+.BR \-\-template ,
+.BR \-s ,
+.BR \-o ,
+.B \-A
+or
+.BR \-f ,
+the file is created empty under its name by one
+.BR open (2)
+call with
+.B O_CREAT
+and
+.BR O_EXCL .
+.P
+Without
+.BR \-f ,
+the name is added by a call that fails with
+.B EEXIST
+when the name exists:
+.BR linkat (2)
+for a file built with
+.BR O_TMPFILE ,
+otherwise
+.BR renameat2 (2)
+with
+.BR RENAME_NOREPLACE ,
+or
+.BR link (2)
+where the filesystem does not support that flag.
+Where the filesystem supports neither
+.B RENAME_NOREPLACE
+nor
 .BR link (2),
-.BR rename (2),
-.BR fsync (2),
-.BR umask (2)
+.B newfile
+first creates an empty placeholder with mode 0600 under the name, with
+.BR O_EXCL ,
+and then renames the finished file over it with
+.BR rename (2).
+A reader can open the placeholder between the two calls.
+.SS Persistence
+Files are processed in batches of up to 64.
+In each batch,
+.B newfile
+builds every file and flushes it with
+.BR fsync (2).
+A file built without its name is named only after this flush.
+Each file named this way is then flushed again,
+and so is each directory that gained a name.
+A directory that cannot be opened for reading,
+or whose filesystem does not support
+.BR fsync (2)
+on directories, is skipped without an error.
+.SS Signals
+On a standard signal whose default action terminates the process,
+other than
+.B SIGKILL
+and
+.BR SIGXFSZ ,
+.B newfile
+removes every name it has added for a file that is not yet complete,
+then terminates by that signal.
+A signal that is ignored when
+.B newfile
+starts stays ignored.
+.B SIGXFSZ
+is ignored, so a file that exceeds the file size limit fails with
+.BR EFBIG .
+Only a crash,
+.B SIGKILL
+or a real-time signal leaves a temporary name behind.
+.SH BUGS
+Persistence guarantees depend on the filesystem and the storage device
+honoring
+.BR fsync (2).
+.SH EXAMPLES
+Create an executable script:
+.P
+.RS
+.EX
+newfile \-m 0755 script.sh
+.EE
+.RE
+.P
+Set exact permissions, without the umask:
+.P
+.RS
+.EX
+newfile \-A \-m u=rw,g=r,o=r config.txt
+.EE
+.RE
+.P
+Create a private key owned by www\-data, with any missing parent directories:
+.P
+.RS
+.EX
+newfile \-p \-m 0600 \-o www\-data:www\-data /var/www/secrets/app.key
+.EE
+.RE
+.P
+Create a 10 MiB sparse file:
+.P
+.RS
+.EX
+newfile \-m 0600 \-s 10M \-\-sparse disk.img
+.EE
+.RE
+.P
+Create a file with the mode of an existing one:
+.P
+.RS
+.EX
+newfile \-\-reference=existing.conf new.conf
+.EE
+.RE
+.P
+Create a file from a template:
+.P
+.RS
+.EX
+newfile \-\-template=skeleton.conf \-m 0600 app.conf
+.EE
+.RE
+.P
+Create two files from standard input:
+.P
+.RS
+.EX
+printf \(aqkey=value\en\(aq | newfile \-\-template=\- a.conf b.conf
+.EE
+.RE
+.P
+Replace a file and keep a numbered backup of the old one:
+.P
+.RS
+.EX
+newfile \-f \-\-backup=numbered \-m 0644 config.txt
+.EE
+.RE
 .SH AUTHOR
 Written by Arka Mondal.
 .SH REPORTING BUGS
@@ -455,5 +631,24 @@ Report bugs at <https://github.com/arixsnow/newfile/issues>.
 .SH COPYRIGHT
 Copyright \(co 2026 Arka Mondal.
 .br
-Released under the BSD 3-Clause License.  The full notice is in the
-\%LICENSE file shipped with this program.
+Released under the BSD 3-Clause License.
+The full notice is in the
+.I \%LICENSE
+file shipped with this program.
+.SH SEE ALSO
+.BR chmod (1),
+.BR chown (1),
+.BR cp (1),
+.BR install (1),
+.BR touch (1),
+.BR truncate (1),
+.BR chmod (2),
+.BR chown (2),
+.BR copy_file_range (2),
+.BR fallocate (2),
+.BR fsync (2),
+.BR link (2),
+.BR lseek (2),
+.BR open (2),
+.BR rename (2),
+.BR umask (2)
