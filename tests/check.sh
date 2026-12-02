@@ -43,13 +43,13 @@ if [ ! -x "$NEWFILE" ]; then
 fi
 
 if [ -n "${TESTS:-}" ]; then
-    NAMES=$TESTS
-    for n in $NAMES; do
+    for n in $TESTS; do
         if [ ! -f "$CASES/$n.sh" ]; then
             echo "check.sh: no tests/cases/$n.sh" >&2
             exit 2
         fi
     done
+    NAMES=$(for n in $TESTS; do echo "$n"; done)
 else
     NAMES=$(cd "$CASES" && for f in *.sh; do echo "${f%.sh}"; done)
 fi
@@ -67,8 +67,7 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 JOBS="${JOBS:-$(getconf _NPROCESSORS_ONLN)}"
 
-# shellcheck disable=SC2086
-printf '%s\n' $NAMES | xargs -n 1 -P "$JOBS" sh "$SELF" one
+printf '%s\n' "$NAMES" | xargs -n 1 -P "$JOBS" sh "$SELF" one
 
 : >"$LOGS/details"
 : >"$LOGS/skips"
@@ -193,8 +192,7 @@ if [ -s "$LOGS/skips" ]; then
         END { if (last != "") print "  " count[last] " for " last ": " what }'
 fi
 
-# shellcheck disable=SC2086
-awk -F '\t' -v want="$(printf '%s\n' $NAMES | wc -l)" '{
+awk -F '\t' -v want="$(printf '%s\n' "$NAMES" | wc -l)" '{
         p += $3
         f += $4
         s += $5

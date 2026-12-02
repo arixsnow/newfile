@@ -27,12 +27,18 @@
 #define TEMP_RAND  6
 #define TEMP_TRIES 100
 
-#define SEED_PID_SHIFT 16
+#define SEED_PID_SHIFT 16U
 #define LCG_MUL        1103515245UL
 #define LCG_INC        12345UL
-#define LCG_OUT_SHIFT  16
+#define LCG_OUT_SHIFT  16U
 
 int getentropy(void *buffer, size_t length);
+
+enum temp_kind {
+    TEMP_OPEN,
+    TEMP_LINK_FD,
+    TEMP_LINK_PATH,
+};
 
 struct make_ctx {
     const char *src;
@@ -48,12 +54,9 @@ struct probe_entry {
 
 static int create_excl(const char *path, mode_t mode, struct stat *st);
 static void temp_fill(char *suffix);
-static int temp_make(const char *target, size_t slot,
-                     int (*make)(const char *name, struct make_ctx *mc),
+static int temp_make(const char *target, size_t slot, enum temp_kind kind,
                      struct make_ctx *mc, char **name_out);
-static int make_open(const char *name, struct make_ctx *mc);
-static int make_fdlink(const char *name, struct make_ctx *mc);
-static int make_link(const char *name, struct make_ctx *mc);
+static int temp_try(enum temp_kind kind, const char *name, struct make_ctx *mc);
 static int place_over(const char *tmp, const char *target, size_t slot);
 
 static struct probe_entry probes[NEWFILE_BATCH];
@@ -100,8 +103,7 @@ static void temp_fill(char *suffix)
 }
 
 /* *name_out is to free. */
-static int temp_make(const char *target, size_t slot,
-                     int (*make)(const char *name, struct make_ctx *mc),
+static int temp_make(const char *target, size_t slot, enum temp_kind kind,
                      struct make_ctx *mc, char **name_out)
 {
     sigset_t old;
@@ -124,7 +126,7 @@ static int temp_make(const char *target, size_t slot,
     for (tries = 0; tries < TEMP_TRIES; tries++) {
         temp_fill(suffix);
         pending_hold(&old);
-        ret = make(name, mc);
+        ret = temp_try(kind, name, mc);
         if (ret == 0) {
             pending_arm(slot, name, &mc->st);
         }
@@ -143,21 +145,18 @@ static int temp_make(const char *target, size_t slot,
     return 0;
 }
 
-static int make_open(const char *name, struct make_ctx *mc)
+static int temp_try(enum temp_kind kind, const char *name, struct make_ctx *mc)
 {
-    mc->fd = create_excl(name, mc->mode, &mc->st);
-
-    return (mc->fd == -1) ? -1 : 0;
-}
-
-static int make_fdlink(const char *name, struct make_ctx *mc)
-{
-    return fast_link(mc->fd, name);
-}
-
-static int make_link(const char *name, struct make_ctx *mc)
-{
-    return link(mc->src, name);
+    switch (kind) {
+    case TEMP_OPEN:
+        mc->fd = create_excl(name, mc->mode, &mc->st);
+        return (mc->fd == -1) ? -1 : 0;
+    case TEMP_LINK_FD:
+        return fast_link(mc->fd, name);
+    case TEMP_LINK_PATH:
+    default:
+        return link(mc->src, name);
+    }
 }
 
 /* Returns 0 with *fd_out set, or -1 with errno set. */
@@ -189,7 +188,7 @@ int place_temp(const char *target, mode_t mode, size_t slot, int *fd_out,
     struct make_ctx mc;
 
     mc.mode = mode;
-    if (temp_make(target, slot, make_open, &mc, tmppath_out) != 0) {
+    if (temp_make(target, slot, TEMP_OPEN, &mc, tmppath_out) != 0) {
         return -1;
     }
 
@@ -207,7 +206,7 @@ int place_temp_link(int fd, const char *target, size_t slot, char **tmppath_out)
     }
     mc.fd = fd;
 
-    return temp_make(target, slot, make_fdlink, &mc, tmppath_out);
+    return temp_make(target, slot, TEMP_LINK_FD, &mc, tmppath_out);
 }
 
 /* *tmppath_out is to free. */
@@ -219,7 +218,7 @@ int place_temp_alias(const char *src, const struct stat *st, size_t slot,
     mc.src = src;
     mc.st = *st;
 
-    return temp_make(src, slot, make_link, &mc, tmppath_out);
+    return temp_make(src, slot, TEMP_LINK_PATH, &mc, tmppath_out);
 }
 
 /* *linked_out is true when tmp still names the file.  Returns 0, or -1. */
@@ -343,7 +342,7 @@ int place_probe_mode(const char *target, mode_t mode, size_t slot,
     }
 
     mc.mode = mode;
-    if (temp_make(target, slot, make_open, &mc, &name) != 0) {
+    if (temp_make(target, slot, TEMP_OPEN, &mc, &name) != 0) {
         saved_errno = errno;
         free(dir);
         errno = saved_errno;

@@ -1,7 +1,7 @@
 .\" Copyright (c) 2026, Arka Mondal. All rights reserved.
 .\" Use of this source code is governed by a BSD-style license that
 .\" can be found in the LICENSE file.
-.TH NEWFILE 1 2026-11-15 "newfile 0.3.0" "User Commands"
+.TH NEWFILE 1 2026-12-02 "newfile 0.3.0" "User Commands"
 .SH NAME
 newfile \- create files with a given mode, owner, size and content
 .SH SYNOPSIS
@@ -20,7 +20,7 @@ creates each
 as a regular file with the requested content, owner and mode.
 A file appears under its name only once all three are set,
 and a file that fails at any step does not appear.
-An interrupted run leaves each file as it was or complete.
+If a run is interrupted, each file is either unchanged or complete.
 Exit status 0 means that every
 .I file
 and its name have been flushed to storage.
@@ -54,10 +54,10 @@ the replacement is renamed over
 .I file
 with
 .BR rename (2),
-so a reader, or a crash, finds either the old file or the new one.
+so a reader sees, and a crash leaves, either the old file or the new one.
 .P
-On a filesystem that supports neither an exclusive rename nor
-.BR link (2),
+On a filesystem that can neither rename without replacing
+nor create hard links,
 a reader can see an empty placeholder under the name
 before the file is complete (see
 .B Creation
@@ -122,6 +122,8 @@ permission letters
 .B g
 and
 .B o
+(as in
+.BR g=u )
 are not accepted.
 .TP
 \fB\-\-reference\fR=\fIrfile\fR
@@ -173,7 +175,7 @@ is a decimal number with an optional suffix
 .B M
 or
 .BR G ,
-in either case, for powers of 1024.
+upper or lower case, for powers of 1024.
 .IP
 The bytes that
 .B \-s
@@ -243,8 +245,8 @@ cannot report holes and
 .I source
 occupies fewer blocks than its size,
 each block of zeros becomes a hole.
-Where the filesystem reports no holes although the file has some,
-holes are kept only where
+Some filesystems report no holes even when a file has them.
+On those, the copy keeps holes only where
 .BR copy_file_range (2)
 keeps them.
 .IP
@@ -314,7 +316,8 @@ the replacement and the old file swap names.
 The old file keeps a temporary name until the directory has been flushed,
 and the name is then removed.
 A crash can leave that name behind.
-It is an extra hard link and uses no space.
+It is a second name for the old file, which the backup also names,
+so it uses no extra space.
 If the directory cannot be flushed, the name is kept and a warning names it.
 If another process replaces
 .I file
@@ -332,9 +335,16 @@ the directory is flushed and the replacement is renamed over
 .IR file ,
 which replaces any file another process put there.
 .IP
-From the first swap in a batch, signals are held
+From the first swap in a batch,
+.B newfile
+delays every signal except
+.B SIGKILL
+and
+.B SIGSTOP
 until every file of the batch is named and flushed
-and the temporary names are removed.
+and the temporary names are removed,
+so that an old file keeps a name on storage until its backup name is there.
+A signal received in that time takes effect afterwards.
 .IP
 .I control
 selects how the backup is named:
@@ -367,7 +377,11 @@ the value of
 is used, or
 .B existing
 if it is unset.
-Any other value is an error.
+A
+.I control
+or
+.B VERSION_CONTROL
+value not listed above is an error.
 .TP
 .B \-b
 Same as
@@ -411,7 +425,9 @@ does not stop the others.
 A write error on standard output or standard error
 gives status 1 after every file has been processed.
 .IP
-Three errors are reported for a file that is already complete under its name:
+Status 1 can also mean that a
+.I file
+is complete under its name, after one of three errors:
 .RS
 .IP \(bu 2
 A flush after naming failed, of the file or of its directory,
@@ -425,7 +441,8 @@ A temporary name could not be removed and is left in the directory.
 .P
 On a terminating signal,
 .B newfile
-ends by that signal and has no exit status (see
+ends by that signal,
+so a shell shows a status greater than 128 (see
 .B Signals
 under NOTES).
 .SH ENVIRONMENT
@@ -449,7 +466,7 @@ used where
 is not available.
 Unset or empty means
 .IR /tmp .
-The copy is removed as soon as it is open.
+Its name is removed as soon as the file is open.
 If it cannot be removed, a warning names it.
 .TP
 .B COLUMNS
@@ -526,7 +543,14 @@ and then renames the finished file over it with
 .BR rename (2).
 A reader can open the placeholder between the two calls.
 .SS Persistence
-Files are processed in batches of up to 64.
+Files are processed in batches.
+Each file in a batch can need two open descriptors,
+one for the file and one for its directory.
+A batch is as large as fits,
+beside the descriptors already open,
+within the soft
+.B RLIMIT_NOFILE
+limit or 1024, whichever is lower.
 In each batch,
 .B newfile
 builds every file and flushes it with
@@ -556,6 +580,10 @@ is ignored, so a file that exceeds the file size limit fails with
 Only a crash,
 .B SIGKILL
 or a real-time signal leaves a temporary name behind.
+During a replacement with
+.BR \-\-backup ,
+signals can be delayed (see
+.BR \-\-backup ).
 .SH BUGS
 Persistence guarantees depend on the filesystem and the storage device
 honoring

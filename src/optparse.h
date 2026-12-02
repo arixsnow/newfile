@@ -13,7 +13,7 @@
 enum {
     OPT_NONE,
     OPT_REQUIRED,
-    OPT_OPTIONAL
+    OPT_OPTIONAL,
 };
 
 struct opt_option {

@@ -85,41 +85,49 @@ reset_tpl() {
 
 case_pipe() {
     dd if="$SRC/src_dense" bs=65536 2>/dev/null |
-        "$1" -f --template=- "$WORK/out"
+        "$@" -f --template=- "$WORK/out"
 }
 
 case_pipe_four() {
     dd if="$SRC/src_dense" bs=65536 2>/dev/null |
-        "$1" -f --template=- "$WORK/out" "$WORK/out2" "$WORK/out3" \
+        "$@" -f --template=- "$WORK/out" "$WORK/out2" "$WORK/out3" \
             "$WORK/out4"
 }
 
 case_tpl_dense() {
-    "$1" -f --template="$SRC/src_dense" "$WORK/out"
+    "$@" -f --template="$SRC/src_dense" "$WORK/out"
 }
 
 case_tpl_sparse() {
-    "$1" -f --template="$SRC/src_sparse" "$WORK/out"
+    "$@" -f --template="$SRC/src_sparse" "$WORK/out"
 }
 
 case_fill() {
-    "$1" -f -s "${SIZE_MB}M" "$WORK/out"
+    "$@" -f -s "${SIZE_MB}M" "$WORK/out"
 }
 
 case_fill_sparse() {
-    "$1" -f -s "${SIZE_MB}M" --sparse "$WORK/out"
+    "$@" -f -s "${SIZE_MB}M" --sparse "$WORK/out"
 }
 
 case_many() {
-    xargs "$1" -f -s 8 <"$WORK/manylist"
+    xargs "$@" -f -s 8 <"$WORK/manylist"
 }
 
 case_plain() {
-    xargs "$1" -s 8 <"$WORK/plainlist"
+    xargs "$@" -s 8 <"$WORK/plainlist"
 }
 
 case_tpl_many() {
-    xargs "$1" --template="$SRC/src_small" <"$WORK/tpllist"
+    xargs "$@" --template="$SRC/src_small" <"$WORK/tpllist"
+}
+
+trace_case() {
+    echo "  $1"
+    "${4:-:}"
+    "$3" strace -f -c -o "$WORK/trace" -e trace="$2" "$target" \
+        >/dev/null 2>&1
+    sed -n '3,12p' "$WORK/trace" | sed 's/^/    /'
 }
 
 make_source() {
@@ -175,18 +183,22 @@ for slot in OLD NEW PLAIN; do
 
     echo
     echo "$slot: $bin"
-    time_case "template from a pipe" "$bin" case_pipe
-    time_case "template from a pipe, 4 operands" "$bin" case_pipe_four
-    time_case "template, dense source" "$bin" case_tpl_dense
-    time_case "template, sparse source" "$bin" case_tpl_sparse
-    report_space "template, sparse source" "$WORK/out"
-    time_case "template, 4K source, $MANY_N operands" "$bin" \
-        case_tpl_many reset_tpl
-    time_case "-s ${SIZE_MB}M" "$bin" case_fill
-    time_case "-s ${SIZE_MB}M --sparse" "$bin" case_fill_sparse
-    report_space "-s ${SIZE_MB}M --sparse" "$WORK/out"
-    time_case "-f across $MANY_N operands" "$bin" case_many
-    time_case "$MANY_N operands, no -f" "$bin" case_plain reset_plain
+    while IFS='|' read -r label fn reset space; do
+        time_case "$label" "$bin" "$fn" "${reset:-:}" </dev/null
+        if [ -n "$space" ]; then
+            report_space "$label" "$WORK/out"
+        fi
+    done <<EOF
+template from a pipe|case_pipe||
+template from a pipe, 4 operands|case_pipe_four||
+template, dense source|case_tpl_dense||
+template, sparse source|case_tpl_sparse||space
+template, 4K source, $MANY_N operands|case_tpl_many|reset_tpl|
+-s ${SIZE_MB}M|case_fill||
+-s ${SIZE_MB}M --sparse|case_fill_sparse||space
+-f across $MANY_N operands|case_many||
+$MANY_N operands, no -f|case_plain|reset_plain|
+EOF
 done
 
 if ! command -v strace >/dev/null 2>&1; then
@@ -198,24 +210,10 @@ target=$(abspath "$target")
 
 echo
 echo "syscall counts, one run each"
-
-echo "  template from a pipe, 4 operands"
-dd if="$SRC/src_dense" bs=65536 2>/dev/null |
-    strace -f -c -o "$WORK/trace" \
-        -e trace=read,write,splice,copy_file_range,sendfile \
-        "$target" -f --template=- "$WORK/out" "$WORK/out2" "$WORK/out3" \
-        "$WORK/out4" >/dev/null 2>&1
-sed -n '3,12p' "$WORK/trace" | sed 's/^/    /'
-
-echo "  template, 4K source, $MANY_N operands"
-reset_tpl
-xargs strace -f -c -o "$WORK/trace" \
-    -e trace=openat,close,linkat,fsync,copy_file_range,sendfile \
-    "$target" --template="$SRC/src_small" <"$WORK/tpllist" \
-    >/dev/null 2>&1
-sed -n '3,12p' "$WORK/trace" | sed 's/^/    /'
-
-echo "  -f across $MANY_N operands"
-xargs strace -f -c -o "$WORK/trace" -e trace=fsync,openat,linkat,rename \
-    "$target" -f -s 8 <"$WORK/manylist" >/dev/null 2>&1
-sed -n '3,12p' "$WORK/trace" | sed 's/^/    /'
+trace_case "template from a pipe" read,write,splice,copy_file_range,sendfile \
+    case_pipe
+trace_case "template from a pipe, 4 operands" \
+    read,write,splice,copy_file_range,sendfile case_pipe_four
+trace_case "template, 4K source, $MANY_N operands" \
+    openat,close,linkat,fsync,copy_file_range,sendfile case_tpl_many reset_tpl
+trace_case "-f across $MANY_N operands" fsync,openat,linkat,rename case_many

@@ -29,9 +29,14 @@
 
 #define BUG_URL "https://github.com/arixsnow/newfile/issues"
 
-#ifndef NEWFILE_BATCH
-#define NEWFILE_BATCH 64
-#endif
+/* INR_OPEN_CUR, the kernel's initial soft RLIMIT_NOFILE. */
+#define NEWFILE_FD_CAP 1024
+
+/*
+ * Largest batch.  A batch of B files holds at most 2B + 1 descriptors: each
+ * file, each file's directory, and one opened and closed within one step.
+ */
+#define NEWFILE_BATCH ((NEWFILE_FD_CAP - 1) / 2)
 
 #ifdef __GNUC__
 #define ATTR_NORETURN __attribute__((__noreturn__))

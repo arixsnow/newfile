@@ -30,7 +30,7 @@
 enum tmpl_kind {
     TMPL_EXTENTS,
     TMPL_ZEROS,
-    TMPL_STREAM
+    TMPL_STREAM,
 };
 
 struct tmpl {
@@ -54,7 +54,7 @@ static int copy_zeros(int dst_fd, int src_fd, off_t size);
 static int spool_open(void);
 static int spool(int src_fd, int *fd_out, off_t *size_out);
 
-static int copy_stream(int dst_fd, int src_fd)
+static int copy_buffered(int dst_fd, int src_fd)
 {
     char *buf;
     size_t bufsize;
@@ -85,6 +85,18 @@ static int copy_stream(int dst_fd, int src_fd)
 
     free(buf);
     return 0;
+}
+
+static int copy_stream(int dst_fd, int src_fd)
+{
+    int ret;
+
+    ret = fast_splice(dst_fd, src_fd);
+    if (ret == 1) {
+        ret = copy_buffered(dst_fd, src_fd);
+    }
+
+    return ret;
 }
 
 static int copy_extents(int dst_fd, int src_fd, off_t size)
@@ -301,11 +313,7 @@ static int spool(int src_fd, int *fd_out, off_t *size_out)
         return -1;
     }
 
-    ret = fast_splice(fd, src_fd);
-    if (ret == 1) {
-        ret = copy_stream(fd, src_fd);
-    }
-
+    ret = copy_stream(fd, src_fd);
     if (ret != 0 || fstat(fd, &st) != 0) {
         saved_errno = errno;
         close(fd);

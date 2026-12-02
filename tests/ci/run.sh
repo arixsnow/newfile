@@ -11,6 +11,7 @@ set -u
 DEV=fedora-45
 TARGETS="fedora-44 fedora-45 fedora-rawhide ubuntu-26.04 ubuntu-26.10"
 BUILD_LIMIT=1800
+BENCH_DIR=${HOME:?}/.cache/newfile-bench
 HERE=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 TOP=$(CDPATH='' cd -- "$HERE/../.." && pwd)
 STATUS=0
@@ -18,6 +19,7 @@ STATUS=0
 usage() {
     echo "usage: $0 dev image|style|sanitize|faults|fs|all" >&2
     echo "       $0 dev test [gcc|clang]" >&2
+    echo "       $0 dev bench BASE" >&2
     echo "       $0 release $(echo "$TARGETS" | tr ' ' '|')|all" >&2
     exit 2
 }
@@ -52,27 +54,48 @@ job_limit() {
     esac
 }
 
+bench_dir() {
+    if ! mkdir -p "$BENCH_DIR"; then
+        echo "run.sh: cannot create $BENCH_DIR" >&2
+        exit 1
+    fi
+    if [ "$(stat -f -c %T "$BENCH_DIR")" = btrfs ] &&
+            ! chattr +C "$BENCH_DIR"; then
+        echo "run.sh: cannot turn off copy-on-write in $BENCH_DIR" >&2
+        exit 1
+    fi
+}
+
 job() {
     target=$1
     shift
     echo "=== $target: $*"
-    extra=
+    kvm=
+    seccomp=
+    bench_volume=
+    base_volume=
     case $1 in
-        fs|release)
+        fs|release|bench)
             if [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then
                 echo "run.sh: $1 needs access to /dev/kvm" >&2
                 STATUS=1
                 return
             fi
-            extra="--device /dev/kvm" ;;
+            kvm=/dev/kvm
+            if [ "$1" = bench ]; then
+                bench_volume="$BENCH_DIR:/bench"
+                base_volume="$BENCH_BASE:/base:ro"
+            fi ;;
         sanitize)
-            extra="--security-opt seccomp=unconfined" ;;
+            seccomp=unconfined ;;
     esac
     limit=$(job_limit "$1")
-    # shellcheck disable=SC2086
     podman run --rm --timeout "$limit" --security-opt label=disable \
         --security-opt apparmor=unconfined --cap-add SYS_ADMIN \
-        --device /dev/fuse $extra --tmpfs /mnt/tmpfs:rw,size=512m \
+        --device /dev/fuse ${kvm:+--device "$kvm"} \
+        ${seccomp:+--security-opt "seccomp=$seccomp"} \
+        --tmpfs /mnt/tmpfs:rw,size=512m \
+        ${bench_volume:+-v "$bench_volume"} ${base_volume:+-v "$base_volume"} \
         -v "$TOP:/src:ro" "localhost/newfile-ci:$target" \
         sh /src/tests/ci/inside.sh "$@"
     rc=$?
@@ -89,11 +112,20 @@ case ${1:-} in
     dev)
         if [ -z "${CI_IMAGE_LOADED:-}" ] ||
                 ! podman image exists "localhost/newfile-ci:$DEV"; then
-            image "$DEV" --pull=newer
+            image "$DEV" --pull=newer --build-arg BENCH=yes
         fi
         case ${2:-} in
             image) ;;
             style|sanitize|faults|fs) job "$DEV" "$2" ;;
+            bench)
+                if [ ! -f "${3:-}/src/newfile.h" ]; then
+                    echo "run.sh: '${3:-}' is not a newfile source tree" >&2
+                    exit 2
+                fi
+                BENCH_BASE=$(CDPATH='' cd -- "$3" && pwd) || exit 2
+                bench_dir
+                job "$DEV" bench
+                rm -f "$BENCH_DIR/disk.img" ;;
             test)
                 case ${3:-gcc} in
                     gcc|clang) job "$DEV" test "${3:-gcc}" ;;

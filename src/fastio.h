@@ -23,5 +23,6 @@ int fast_exchange(const char *a, const char *b);
 void fast_writeback(int fd);
 int fast_spool(int *fd_out);
 int fast_splice(int dst_fd, int src_fd);
+int fast_fd_count(size_t limit);
 
 #endif

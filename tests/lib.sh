@@ -1,24 +1,23 @@
-# shellcheck shell=sh
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2026, Arka Mondal. All rights reserved.
 # Use of this source code is governed by a BSD-style license that
 # can be found in the LICENSE file.
+# shellcheck shell=sh
 
 # lib.sh - what every file in tests/cases sources
 
 set -u
 unset COLUMNS VERSION_CONTROL
 
-NEWFILE="${NEWFILE:-./build/newfile}"
-case "$NEWFILE" in
-    /*) ;;
-    *) NEWFILE="$PWD/$NEWFILE" ;;
-esac
-GAPCHECK="${GAPCHECK:-$(dirname "$NEWFILE")/gapcheck}"
-case "$GAPCHECK" in
-    /*) ;;
-    *) GAPCHECK="$PWD/$GAPCHECK" ;;
-esac
+t_absolute() {
+    case $1 in
+        /*) printf '%s\n' "$1" ;;
+        *) printf '%s\n' "$PWD/$1" ;;
+    esac
+}
+
+NEWFILE=$(t_absolute "${NEWFILE:-./build/newfile}")
+GAPCHECK=$(t_absolute "${GAPCHECK:-$(dirname "$NEWFILE")/gapcheck}")
 
 T_FILE=${0##*/}
 T_FILE=${T_FILE%.sh}
@@ -140,6 +139,10 @@ nf_pipe() {
     RC=$?
 }
 
+blocks_kib() {
+    du -k "$1" | cut -f1
+}
+
 check_eq() {
     if [ "$2" = "$3" ]; then
         pass "$1"
@@ -243,10 +246,6 @@ check_no_temps() {
     else
         fail "$1" "left: $t_left"
     fi
-}
-
-blocks_kib() {
-    du -k "$1" | cut -f1
 }
 
 need_root() {

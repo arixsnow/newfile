@@ -18,7 +18,7 @@ enum {
     OPTVAL_REFERENCE,
     OPTVAL_TEMPLATE,
     OPTVAL_BACKUP,
-    OPTVAL_SPARSE
+    OPTVAL_SPARSE,
 };
 
 struct opt_option;

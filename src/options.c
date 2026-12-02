@@ -17,6 +17,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#define DECIMAL 10
+
 #define WIDTH_DEFAULT 80
 #define WIDTH_MIN     40
 #define WIDTH_MAX     1000
@@ -220,7 +222,7 @@ static size_t out_width(void)
     }
 
     errno = 0;
-    val = strtol(env, &end, 10);
+    val = strtol(env, &end, DECIMAL);
     if (errno != 0 || *end != '\0' || val < WIDTH_MIN || val > WIDTH_MAX) {
         return WIDTH_DEFAULT;
     }

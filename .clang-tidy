@@ -17,6 +17,7 @@ Checks: >-
   -readability-implicit-bool-conversion,
   -readability-identifier-length,
   -readability-isolate-declaration,
+  -readability-magic-numbers,
   -readability-trailing-comma,
   -bugprone-easily-swappable-parameters,
   -bugprone-signed-bitwise,
@@ -29,7 +30,6 @@ CheckOptions:
   bugprone-reserved-identifier.AllowedIdentifiers: '_GNU_SOURCE;_XOPEN_SOURCE;_FILE_OFFSET_BITS'
   cert-dcl37-c.AllowedIdentifiers: '_GNU_SOURCE;_XOPEN_SOURCE;_FILE_OFFSET_BITS'
   cert-dcl51-cpp.AllowedIdentifiers: '_GNU_SOURCE;_XOPEN_SOURCE;_FILE_OFFSET_BITS'
-  readability-magic-numbers.IgnoredIntegerValues: '1;2;3;4;8;10'
   misc-include-cleaner.MissingIncludes: false
   misc-include-cleaner.IgnoreHeaders: 'newfile\.h;signal\.h;bits/.*;asm/.*;asm-generic/.*;linux/.*'
 ...

@@ -20,6 +20,7 @@
 #include "spec.h"
 #include "template.h"
 #include <errno.h>
+#include <fcntl.h>
 #include <signal.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -29,12 +30,10 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#define FD_RESERVE 16
-
 enum op_way {
     WAY_PLAIN,
     WAY_UNNAMED,
-    WAY_TEMP
+    WAY_TEMP,
 };
 
 struct op {
@@ -49,7 +48,8 @@ struct op {
     bool leftover;
 };
 
-static size_t batch_size(void);
+static size_t fds_open(size_t limit);
+static size_t fd_room(void);
 static void op_fail(struct op *op, size_t slot, const char *what);
 static void build_one(struct op *op, size_t slot, const struct file_spec *spec);
 static int open_built(struct op *op, size_t slot, const struct file_spec *spec,
@@ -79,10 +79,12 @@ bool batch_run(char *const *paths, size_t npaths, const struct file_spec *spec)
 {
     struct op *ops;
     bool ok;
-    size_t batch, done, n, i;
+    size_t room, batch, done, n, i;
 
-    batch = batch_size();
-    flush_set_init(batch);
+    /* One operand without -p: one file and one directory, so room is 1. */
+    room = (npaths > 1 || spec->parents_mode) ? fd_room() : 1;
+    batch = (room < npaths) ? room : npaths;
+    flush_set_init(room);
     ops = calloc(batch, sizeof(*ops));
     if (ops == NULL) {
         error_exit("%s\n", strerror(errno));
@@ -173,19 +175,45 @@ static bool dir_unflushed(const char *path)
     return failed;
 }
 
-static size_t batch_size(void)
+/* Returns the number of open descriptors below limit. */
+static size_t fds_open(size_t limit)
 {
-    struct rlimit rl;
-    rlim_t room;
+    size_t fd, n;
+    int counted;
 
-    if (getrlimit(RLIMIT_NOFILE, &rl) != 0 || rl.rlim_cur == RLIM_INFINITY
-        || rl.rlim_cur >= (2 * NEWFILE_BATCH) + FD_RESERVE) {
-        return NEWFILE_BATCH;
+    counted = fast_fd_count(limit);
+    if (counted >= 0) {
+        return (size_t)counted;
     }
 
-    room = (rl.rlim_cur > FD_RESERVE) ? (rl.rlim_cur - FD_RESERVE) / 2 : 0;
+    n = 0;
+    for (fd = 0; fd < limit; fd++) {
+        if (fcntl((int)fd, F_GETFD) != -1) {
+            n++;
+        }
+    }
 
-    return (room > 0) ? (size_t)room : 1;
+    return n;
+}
+
+/*
+ * Returns the largest batch B, at least 1, with 2B + open + 1 <= limit, where
+ * open is fds_open(limit) and limit is the lower of the soft RLIMIT_NOFILE
+ * and NEWFILE_FD_CAP.
+ */
+static size_t fd_room(void)
+{
+    struct rlimit rl;
+    size_t limit, used;
+
+    limit = NEWFILE_FD_CAP;
+    if (getrlimit(RLIMIT_NOFILE, &rl) == 0 && rl.rlim_cur < limit) {
+        limit = (size_t)rl.rlim_cur;
+    }
+
+    used = fds_open(limit) + 1;
+
+    return (limit > used + 1) ? (limit - used) / 2 : 1;
 }
 
 /* errno is kept. */

@@ -23,6 +23,12 @@ RUN dnf -y install --setopt=install_weak_deps=False \
     && depmod -a "$(ls /usr/lib/modules)" \
     && dnf clean all
 
+ARG BENCH=no
+RUN if [ "$BENCH" = yes ]; then \
+        dnf -y install --setopt=install_weak_deps=False bpftrace \
+        && dnf clean all; \
+    fi
+
 RUN mkdir /tmp/fuse && cd /tmp/fuse \
     && dnf download --source fuse3 \
     && rpm -K fuse3-*.src.rpm \

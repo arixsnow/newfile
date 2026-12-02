@@ -154,11 +154,11 @@ ANALYZER_CC   = gcc
 CPPCHECK_SUPPRESS = --suppress=missingIncludeSystem --suppress=checkersReport \
                     --suppress=unmatchedSuppression \
                     --suppress=variableScope \
-                    --suppress=constParameterCallback:src/place.c \
                     --suppress=constParameterPointer:src/fastio.c \
                     --suppress=knownConditionTrueFalse:src/holes.c
 
-SCRIPTS = tests/lib.sh tests/check.sh tests/faults.sh tests/cases/*.sh \
+SCRIPTS = tests/lib.sh tests/check.sh tests/faults.sh tests/scenarios.sh \
+          tests/cases/*.sh \
           tests/ci/*.sh bench/run_bench.sh
 
 check-style:

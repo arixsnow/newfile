@@ -1,3 +1,41 @@
+2026-12-02  Arka Mondal  <arka@arkamondal.net>
+
+	* src/batch.c, src/newfile.h, src/fastio.c, src/fastio.h: Size each
+	batch from the limit on open files, not a fixed 64.  Count the files
+	already open, leave room for each file and its directory, and stay
+	at or below 1024.
+	* src/template.c: Copy a template piped to a single file with
+	splice(2).
+	* src/place.c: Replace the three helper functions passed to
+	temp_make with one function that switches on a kind.
+	* src/place.c, src/fastio.c: Make the shift amounts unsigned.
+	* src/parse.c, src/options.c: Give the number bases 8 and 10 names.
+	* src/batch.c, src/template.c, src/options.h, src/optparse.h: End
+	each enum with a comma.
+	* .clang-tidy: Turn off the check for unnamed numbers.
+	* Makefile: Stop hiding the cppcheck warning for src/place.c.  Check
+	tests/scenarios.sh with shellcheck.
+	* doc/newfile.1: Say how the batch size is chosen, that --backup
+	delays signals during a batch, and what status a shell shows after
+	a signal.  Reword sentences that were unclear.
+	* tests/cases/create.sh: Test replacing files with backups across
+	small batches, and a batch beside files the caller left open.
+	* tests/cases/syscalls.sh: Test that a template piped to one file is
+	copied with splice.
+	* tests/lib.sh, tests/check.sh: Simplify how paths and test names are
+	handled.
+	* tests/faults.sh, tests/scenarios.sh: Move the fault scenarios to a
+	file of their own.
+	* tests/ci/inside.sh, tests/ci/common.sh, tests/ci/build.sh,
+	tests/ci/suite.sh, tests/ci/matrix.sh, tests/ci/vm.sh,
+	tests/ci/jobs.sh: Split inside.sh into one file per part.
+	* tests/ci/bench.sh, tests/ci/signal_hold.bt, tests/ci/run.sh,
+	tests/ci/Containerfile.fedora: Add a benchmark job.  It compares two
+	builds on ext4, XFS, btrfs and f2fs with added disk delays, and
+	measures how long -f -b holds signals.  The development image gets
+	bpftrace for it.
+	* bench/run_bench.sh: List the cases in one table.
+
 2026-11-16  Arka Mondal  <arka@arkamondal.net>
 
 	* doc/newfile.1: Keep the guarantees and the subsections Existing

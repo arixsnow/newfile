@@ -21,6 +21,9 @@
 #include <string.h>
 #include <sys/stat.h>
 
+#define OCTAL   8
+#define DECIMAL 10
+
 #define SIZE_K ((uintmax_t)1024)
 #define SIZE_M (SIZE_K * SIZE_K)
 #define SIZE_G (SIZE_M * SIZE_K)
@@ -49,7 +52,7 @@ mode_t parse_mode(const char *mode_str)
 
     if (*mode_str >= '0' && *mode_str <= '7') {
         errno = 0;
-        val = strtoul(mode_str, &endptr, 8);
+        val = strtoul(mode_str, &endptr, OCTAL);
         if (*endptr != '\0' || val > CHMOD_MODE_BITS) {
             error_exit("invalid mode: '%s'\n", mode_str);
         }
@@ -158,7 +161,7 @@ off_t parse_size(const char *size_str)
     }
 
     errno = 0;
-    val = strtoumax(size_str, &endptr, 10);
+    val = strtoumax(size_str, &endptr, DECIMAL);
 
     if (errno != 0 || endptr == size_str) {
         error_exit("invalid size: '%s'\n", size_str);
@@ -307,7 +310,7 @@ static int parse_uint_id(const char *id_str, uintmax_t *id)
     }
 
     errno = 0;
-    *id = strtoumax(id_str, &endptr, 10);
+    *id = strtoumax(id_str, &endptr, DECIMAL);
     if (errno == ERANGE || *endptr != '\0') {
         return -1;
     }

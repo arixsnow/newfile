@@ -1,0 +1,28 @@
+/* SPDX-License-Identifier: BSD-3-Clause */
+/*
+ * Copyright (c) 2026, Arka Mondal. All rights reserved.
+ * Use of this source code is governed by a BSD-style license that
+ * can be found in the LICENSE file.
+ */
+
+/*
+ * signal_hold.bt - newfile's renames, signal mask changes and exits, each with
+ * its time in nanoseconds
+ */
+
+tracepoint:syscalls:sys_enter_renameat2 /comm == "newfile"/ {
+    printf("rename %lu %d %d %u\n", nsecs, pid, tid, args.flags);
+}
+
+tracepoint:syscalls:sys_exit_renameat2 /comm == "newfile"/ {
+    printf("renamed %lu %d %d %d\n", nsecs, pid, tid, args.ret);
+}
+
+tracepoint:syscalls:sys_enter_rt_sigprocmask /comm == "newfile"/ {
+    printf("mask %lu %d %d %lu\n", nsecs, pid, args.how,
+           *(uint64 *)uptr(args.nset));
+}
+
+tracepoint:sched:sched_process_exit /comm == "newfile" && pid == tid/ {
+    printf("exit %lu %d\n", nsecs, pid);
+}

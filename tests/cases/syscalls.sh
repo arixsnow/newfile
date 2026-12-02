@@ -30,6 +30,8 @@ the failed backup is reported
 its target is left as it was
 the next operand lists the directory again"
 STDFDS="with stdout and stderr closed no file is opened as descriptor 1 or 2"
+SPLICE="a template piped to one file moves every byte with splice
+a template piped to one file reads nothing into a buffer"
 
 skip_each() {
     while read -r d; do
@@ -56,7 +58,8 @@ $PROBE
 $RACE
 $HOLDER
 $LISTING
-$STDFDS" "$T_WHY"
+$STDFDS
+$SPLICE" "$T_WHY"
     tap_done
 fi
 
@@ -222,5 +225,28 @@ fi
 check_eq "$STDFDS" "" \
     "$(cat sf1.log sf2.log | grep -F -e "\"$CASE" -e 'memfd_create(' |
         grep -E ' = [12]$')"
+
+begin splice
+bytes_moved() {
+    awk -v call="$1(0, " '
+        index($0, call) && $NF ~ /^[0-9]+$/ { n += $NF }
+        END { print n + 0 }' "$2"
+}
+printf 'seed' | strace -f -qq -o sp2.log -e trace=splice \
+    "$NEWFILE" --template=- "$CASE/sp_a" "$CASE/sp_b" 2>"$T_ERR"
+RC=$?
+if [ "$RC" -ne 0 ]; then
+    bail "a probe failed with status $RC: $(head -n 1 "$T_ERR")"
+fi
+if [ "$(bytes_moved splice sp2.log)" -eq 4 ]; then
+    printf 'seed' | strace -f -qq -o sp1.log -e trace=splice,read \
+        "$NEWFILE" --template=- "$CASE/sp_c" 2>"$T_ERR"
+    check_eq "a template piped to one file moves every byte with splice" 4 \
+        "$(bytes_moved splice sp1.log)"
+    check_eq "a template piped to one file reads nothing into a buffer" 0 \
+        "$(bytes_moved read sp1.log)"
+else
+    skip_each "$SPLICE" "the template for several files is not spliced here"
+fi
 
 tap_done

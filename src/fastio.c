@@ -19,11 +19,13 @@
 
 #if defined(__linux__) && !defined(NEWFILE_NO_FASTIO)
 
+#include <dirent.h>
 #include <fcntl.h>
 #include <limits.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <sys/mman.h>
 #include <sys/resource.h>
 #include <unistd.h>
@@ -37,7 +39,8 @@
 #endif
 
 #define PROC_FD_MAX 32
-#define SPLICE_MAX  ((size_t)1 << 30)
+#define SPLICE_MAX  ((size_t)1 << 30U)
+#define DECIMAL     10
 
 static size_t clamp_len(off_t len);
 static int fast_sendfile(int dst_fd, off_t *dst_off, int src_fd, off_t *src_off,
@@ -272,6 +275,42 @@ int fast_splice(int dst_fd, int src_fd)
     }
 }
 
+/* Returns the number of open descriptors below limit, or -1 with errno set. */
+int fast_fd_count(size_t limit)
+{
+    DIR *dp;
+    const struct dirent *de;
+    char *end;
+    unsigned long fd;
+    int own, n, err;
+
+    dp = opendir("/proc/self/fd");
+    if (dp == NULL) {
+        return -1;
+    }
+    own = dirfd(dp);
+
+    n = 0;
+    errno = 0;
+    while ((de = readdir(dp)) != NULL) {
+        fd = strtoul(de->d_name, &end, DECIMAL);
+        if (end != de->d_name && *end == '\0' && fd < limit
+            && fd != (unsigned long)own) {
+            n++;
+        }
+        errno = 0;
+    }
+    err = errno;
+    closedir(dp);
+
+    if (err != 0) {
+        errno = err;
+        return -1;
+    }
+
+    return n;
+}
+
 #else
 
 int fast_alloc(ATTR_UNUSED int fd, ATTR_UNUSED off_t off, ATTR_UNUSED off_t len)
@@ -321,6 +360,12 @@ int fast_spool(ATTR_UNUSED int *fd_out)
 int fast_splice(ATTR_UNUSED int dst_fd, ATTR_UNUSED int src_fd)
 {
     return 1;
+}
+
+int fast_fd_count(ATTR_UNUSED size_t limit)
+{
+    errno = ENOSYS;
+    return -1;
 }
 
 #endif

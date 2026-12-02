@@ -85,10 +85,32 @@ while [ "$i" -le 200 ]; do
     i=$((i + 1))
 done
 nf -f -s 8 "$@"
-set --
 check_eq "-f across 200 operands creates all of them" 200 \
     "$(find . -name 'f*' -type f | wc -l | tr -d ' ')"
 check_size "-f across 200 operands sizes them" 8 f137
+# shellcheck disable=SC2016
+run sh -c 'ulimit -n 32 && exec "$0" "$@"' "$NEWFILE" -f --backup=numbered \
+    -s 16 "$@"
+set --
+check_rc "-f -b across batches of a few files exits 0" 0
+check_eq "-f -b across batches of a few files backs up every file" 200 \
+    "$(find . -name 'f*.~1~' -type f | wc -l | tr -d ' ')"
+check_size "-f -b across batches of a few files replaces them" 16 f137
+check_size "-f -b across batches of a few files keeps the old ones" 8 \
+    f137.~1~
+i=1
+while [ "$i" -le 40 ]; do
+    set -- "$@" "hd$i/f"
+    i=$((i + 1))
+done
+# shellcheck disable=SC2016
+run sh -c 'exec 3</dev/null 4</dev/null 5</dev/null 6</dev/null 7</dev/null \
+    8</dev/null 9</dev/null && ulimit -n 30 && exec "$0" "$@"' \
+    "$NEWFILE" -p -s 1 "$@"
+set --
+check_rc "a batch fits beside 7 descriptors the caller left open" 0
+check_eq "files in new directories of their own are all created" 40 \
+    "$(find . -path './hd*/f' -type f | wc -l | tr -d ' ')"
 nf twice twice
 check_rc "an operand given twice fails the second time" 1
 check_file "and the first one is created" twice
