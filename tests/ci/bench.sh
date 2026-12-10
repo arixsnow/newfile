@@ -22,7 +22,7 @@ bench_prepare() {
             exit 1
         fi
     done
-    build new CC=gcc
+    build new CC=gcc WERROR=-Werror
     if ! as_tester make -s -C /base BUILDDIR="$BUILD_DIR/old" all \
             >"$OUT/build-old" 2>&1; then
         echo "build old failed:"
@@ -131,7 +131,7 @@ measure_hold() {
             "total ms"
         sort -n -k2,2 "$trace" | awk -v exchange=2 -v setmask=2 \
             -v files="$HOLD_FILES" \
-            -v names="old, batch 64|new, batch 64|new, full batch" '
+            -v names="old|new, ulimit -n 132|new, full batch" '
             BEGIN { split(names, name, "|") }
             $1 == "rename" { flags[$4] = $5 }
             $1 == "renamed" && flags[$4] == exchange && $5 == 0 {

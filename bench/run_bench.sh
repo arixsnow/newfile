@@ -83,6 +83,11 @@ reset_tpl() {
     mkdir -p "$WORK/tplmany"
 }
 
+reset_parents() {
+    rm -rf "$WORK/parents"
+    mkdir -p "$WORK/parents/a/b/c"
+}
+
 case_pipe() {
     dd if="$SRC/src_dense" bs=65536 2>/dev/null |
         "$@" -f --template=- "$WORK/out"
@@ -122,12 +127,33 @@ case_tpl_many() {
     xargs "$@" --template="$SRC/src_small" <"$WORK/tpllist"
 }
 
+case_parents() {
+    xargs "$@" -p <"$WORK/parentlist"
+}
+
 trace_case() {
     echo "  $1"
     "${4:-:}"
     "$3" strace -f -c -o "$WORK/trace" -e trace="$2" "$target" \
         >/dev/null 2>&1
     sed -n '3,12p' "$WORK/trace" | sed 's/^/    /'
+}
+
+trace_all() {
+    target=$(abspath "$1")
+    echo
+    echo "$2: syscall counts, one run each"
+    trace_case "template from a pipe" \
+        read,write,splice,copy_file_range,sendfile case_pipe
+    trace_case "template from a pipe, 4 operands" \
+        read,write,splice,copy_file_range,sendfile case_pipe_four
+    trace_case "template, 4K source, $MANY_N operands" \
+        openat,close,linkat,fsync,copy_file_range,sendfile case_tpl_many \
+        reset_tpl
+    trace_case "-f across $MANY_N operands" fsync,openat,linkat,rename \
+        case_many
+    trace_case "-p, $MANY_N operands, parents exist" \
+        mkdir,mkdirat,newfstatat,statx case_parents reset_parents
 }
 
 make_source() {
@@ -155,6 +181,7 @@ make_list() {
 make_list "$WORK/many" "$WORK/manylist"
 make_list "$WORK/plain" "$WORK/plainlist"
 make_list "$WORK/tplmany" "$WORK/tpllist"
+make_list "$WORK/parents/a/b/c" "$WORK/parentlist"
 
 fstype=$(df -PT "$WORK" 2>/dev/null | awk 'NR == 2 {print $2}')
 srcfs=$(df -PT "$SRC" 2>/dev/null | awk 'NR == 2 {print $2}')
@@ -198,6 +225,7 @@ template, 4K source, $MANY_N operands|case_tpl_many|reset_tpl|
 -s ${SIZE_MB}M --sparse|case_fill_sparse||space
 -f across $MANY_N operands|case_many||
 $MANY_N operands, no -f|case_plain|reset_plain|
+-p, $MANY_N operands, parents exist|case_parents|reset_parents|
 EOF
 done
 
@@ -205,15 +233,11 @@ if ! command -v strace >/dev/null 2>&1; then
     exit 0
 fi
 
-target="${NEWFILE_NEW:-$NEWFILE}"
-target=$(abspath "$target")
-
-echo
-echo "syscall counts, one run each"
-trace_case "template from a pipe" read,write,splice,copy_file_range,sendfile \
-    case_pipe
-trace_case "template from a pipe, 4 operands" \
-    read,write,splice,copy_file_range,sendfile case_pipe_four
-trace_case "template, 4K source, $MANY_N operands" \
-    openat,close,linkat,fsync,copy_file_range,sendfile case_tpl_many reset_tpl
-trace_case "-f across $MANY_N operands" fsync,openat,linkat,rename case_many
+if [ -n "$NEWFILE_OLD" ]; then
+    trace_all "$NEWFILE_OLD" OLD
+fi
+if [ -n "$NEWFILE_NEW" ]; then
+    trace_all "$NEWFILE_NEW" NEW
+elif [ -z "$NEWFILE_OLD" ]; then
+    trace_all "$NEWFILE" PLAIN
+fi

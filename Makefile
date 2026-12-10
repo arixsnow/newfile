@@ -4,20 +4,24 @@
 # can be found in the LICENSE file.
 
 NAME    = newfile
-VERSION = 0.3.0
+VERSION = 0.3.1
 
 BASE_CFLAGS  = -std=c99 -fPIE
 BASE_LDFLAGS = -pie
 
 CC       ?= cc
-CFLAGS   ?= -O2 -Wall -Wextra -Werror -D_FORTIFY_SOURCE=3 \
-            -fstack-protector-strong
+CFLAGS   ?= -O2 -Wall -Wextra -Wformat -Wformat=2 -Wconversion \
+            -Wimplicit-fallthrough -Werror=format-security \
+            -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3 \
+            -fstack-clash-protection -fstack-protector-strong
 CPPFLAGS ?=
-LDFLAGS  ?= -Wl,-z,relro,-z,now
+LDFLAGS  ?= -Wl,-z,noexecstack -Wl,-z,relro -Wl,-z,now -Wl,--as-needed \
+            -Wl,--no-copy-dt-needed-entries
+WERROR   ?=
 
 LIBS = -lpthread
 
-ALL_CFLAGS   = $(BASE_CFLAGS) $(CFLAGS)
+ALL_CFLAGS   = $(BASE_CFLAGS) $(CFLAGS) $(WERROR)
 ALL_CPPFLAGS = -DVERSION=\"$(VERSION)\" $(CPPFLAGS)
 ALL_LDFLAGS  = $(BASE_LDFLAGS) $(LDFLAGS)
 
@@ -99,12 +103,13 @@ $(BUILDDIR)/place.o: src/place.c src/newfile.h src/place.h src/error.h \
 	mkdir -p $(BUILDDIR)
 	$(CC) $(ALL_CFLAGS) $(ALL_CPPFLAGS) -c -o $@ src/place.c
 
-$(BUILDDIR)/paths.o: src/paths.c src/newfile.h src/paths.h src/flush.h
+$(BUILDDIR)/paths.o: src/paths.c src/newfile.h src/paths.h src/error.h \
+    src/flush.h
 	mkdir -p $(BUILDDIR)
 	$(CC) $(ALL_CFLAGS) $(ALL_CPPFLAGS) -c -o $@ src/paths.c
 
 $(BUILDDIR)/backup.o: src/backup.c src/newfile.h src/backup.h \
-    src/paths.h src/pending.h src/place.h
+    src/error.h src/paths.h src/pending.h src/place.h
 	mkdir -p $(BUILDDIR)
 	$(CC) $(ALL_CFLAGS) $(ALL_CPPFLAGS) -c -o $@ src/backup.c
 
@@ -112,7 +117,7 @@ $(BUILDDIR)/flush.o: src/flush.c src/newfile.h src/flush.h src/error.h
 	mkdir -p $(BUILDDIR)
 	$(CC) $(ALL_CFLAGS) $(ALL_CPPFLAGS) -c -o $@ src/flush.c
 
-$(BUILDDIR)/io.o: src/io.c src/newfile.h src/io.h src/fastio.h
+$(BUILDDIR)/io.o: src/io.c src/newfile.h src/io.h src/error.h src/fastio.h
 	mkdir -p $(BUILDDIR)
 	$(CC) $(ALL_CFLAGS) $(ALL_CPPFLAGS) -c -o $@ src/io.c
 
@@ -131,7 +136,8 @@ $(BUILDDIR)/fastio.o: src/fastio.c src/newfile.h src/fastio.h
 
 $(BUILDDIR)/gapcheck: tests/gapcheck.c
 	mkdir -p $(BUILDDIR)
-	$(CC) $(ALL_CFLAGS) $(ALL_CPPFLAGS) $(ALL_LDFLAGS) -o $@ tests/gapcheck.c
+	$(CC) $(ALL_CFLAGS) $(ALL_CPPFLAGS) $(ALL_LDFLAGS) -o $@ \
+	    tests/gapcheck.c
 
 helpers: $(BUILDDIR)/gapcheck
 
@@ -149,7 +155,8 @@ check-portable:
 check-faults: $(BIN)
 	NEWFILE=$(BIN) sh tests/faults.sh
 
-STYLE_CONFIGS = '' '$(NOLINK_FLAGS)' '-DNEWFILE_NO_TMPFILE -DNEWFILE_NO_SENDFILE'
+STYLE_CONFIGS = '' '$(NOLINK_FLAGS)' \
+                '-DNEWFILE_NO_TMPFILE -DNEWFILE_NO_SENDFILE'
 ANALYZER_CC   = gcc
 CPPCHECK_SUPPRESS = --suppress=missingIncludeSystem --suppress=checkersReport \
                     --suppress=unmatchedSuppression \
@@ -160,6 +167,8 @@ CPPCHECK_SUPPRESS = --suppress=missingIncludeSystem --suppress=checkersReport \
 SCRIPTS = tests/lib.sh tests/check.sh tests/faults.sh tests/scenarios.sh \
           tests/cases/*.sh \
           tests/ci/*.sh bench/run_bench.sh
+TEXTS   = $(SRCS) $(HDRS) $(SCRIPTS) tests/ci/signal_hold.bt Makefile \
+          README.md ChangeLog doc/$(NAME).1
 
 check-style:
 	clang-format --dry-run --Werror $(SRCS) $(HDRS)
@@ -169,20 +178,31 @@ check-style:
 	    0) echo "tabs in the C sources, indent with spaces" >&2; exit 1 ;; \
 	    *) exit 1 ;; \
 	esac
+	bad=0; \
+	for f in $(TEXTS); do \
+	    expand "$$f" | awk -v f="$$f" 'length > 80 { bad = 1; \
+	        print f ":" FNR ": over 80 columns" } END { exit bad }' \
+	        || bad=1; \
+	done; \
+	exit $$bad
 	shellcheck -x $(SCRIPTS)
 	out=$$(groff -man -ww -z doc/$(NAME).1 2>&1) && [ -z "$$out" ] || { \
 	    echo "$$out" >&2; exit 1; }
 	for c in $(STYLE_CONFIGS); do \
 	    for f in $(SRCS); do \
-	        clang-tidy --quiet $$f -- -std=c99 $(ALL_CPPFLAGS) $$c || exit 1; \
+	        clang-tidy --quiet $$f -- -std=c99 $(ALL_CPPFLAGS) $$c \
+	            || exit 1; \
 	    done; \
 	    cppcheck --enable=all --std=c99 --check-level=exhaustive -q \
 	        --error-exitcode=1 $(CPPCHECK_SUPPRESS) -D__linux__ -D__GNUC__ \
 	        $(ALL_CPPFLAGS) $$c $(SRCS) || exit 1; \
 	    for f in $(SRCS); do \
-	        case $$f in src/main.c) w=-Wno-analyzer-fd-leak ;; *) w= ;; esac; \
-	        $(ANALYZER_CC) -std=c99 -O2 -fanalyzer -Wall -Wextra -Werror $$w \
-	            $(ALL_CPPFLAGS) $$c -c -o /dev/null $$f || exit 1; \
+	        case $$f in \
+	            src/main.c) w=-Wno-analyzer-fd-leak ;; \
+	            *) w= ;; \
+	        esac; \
+	        $(ANALYZER_CC) -std=c99 -O2 -fanalyzer -Wall -Wextra -Werror \
+	            $$w $(ALL_CPPFLAGS) $$c -c -o /dev/null $$f || exit 1; \
 	    done; \
 	done
 

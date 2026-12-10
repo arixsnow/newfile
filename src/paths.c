@@ -9,6 +9,7 @@
 
 #include "newfile.h"
 #include "paths.h"
+#include "error.h"
 #include "flush.h"
 #include <errno.h>
 #include <stdlib.h>
@@ -56,9 +57,8 @@ char *path_dir(const char *path)
 
 int path_make_parents(const char *path)
 {
-    char *buf, *p, *parent;
-    char held;
-    int saved_errno;
+    struct stat st;
+    char *buf, *p, *parent, held;
 
     buf = strdup(path);
     if (buf == NULL) {
@@ -72,6 +72,11 @@ int path_make_parents(const char *path)
     }
     *p = '\0';
 
+    if (stat(buf, &st) == 0 && S_ISDIR(st.st_mode)) {
+        free(buf);
+        return 0;
+    }
+
     for (p = buf + 1;; p++) {
         if (*p != '/' && *p != '\0') {
             continue;
@@ -82,16 +87,12 @@ int path_make_parents(const char *path)
         if (mkdir(buf, S_IRWXU | S_IRWXG | S_IRWXO) == 0) {
             parent = path_dir(buf);
             if (parent == NULL) {
-                free(buf);
-                return -1;
+                goto out_free_buf;
             }
             flush_set_add(parent);
             free(parent);
         } else if (errno != EEXIST || ensure_directory(buf) != 0) {
-            saved_errno = errno;
-            free(buf);
-            errno = saved_errno;
-            return -1;
+            goto out_free_buf;
         }
         *p = held;
 
@@ -102,6 +103,10 @@ int path_make_parents(const char *path)
 
     free(buf);
     return 0;
+
+out_free_buf:
+    free_on_error(buf);
+    return -1;
 }
 
 /* errno is ENOTDIR for a path that is not a directory. */

@@ -9,6 +9,7 @@
 
 #include "newfile.h"
 #include "io.h"
+#include "error.h"
 #include "fastio.h"
 #include <errno.h>
 #include <stdint.h>
@@ -94,7 +95,7 @@ int io_fill(int fd, off_t off, off_t len)
     char *buf;
     off_t pos, remaining;
     size_t bufsize, chunk;
-    int ret, saved_errno;
+    int ret;
 
     if (len <= 0) {
         return 0;
@@ -121,9 +122,7 @@ int io_fill(int fd, off_t off, off_t len)
         chunk = ((uintmax_t)remaining > (uintmax_t)bufsize) ? bufsize
                                                             : (size_t)remaining;
         if (io_pwrite(fd, buf, chunk, pos) != 0) {
-            saved_errno = errno;
-            free(buf);
-            errno = saved_errno;
+            free_on_error(buf);
             return -1;
         }
         pos += (off_t)chunk;

@@ -7,6 +7,10 @@
 
 /* place.c - how a file comes to hold its name */
 
+#ifndef _DEFAULT_SOURCE
+#define _DEFAULT_SOURCE
+#endif
+
 #include "newfile.h"
 #include "place.h"
 #include "error.h"
@@ -31,8 +35,6 @@
 #define LCG_MUL        1103515245UL
 #define LCG_INC        12345UL
 #define LCG_OUT_SHIFT  16U
-
-int getentropy(void *buffer, size_t length);
 
 enum temp_kind {
     TEMP_OPEN,
@@ -137,7 +139,7 @@ static int temp_make(const char *target, size_t slot, enum temp_kind kind,
     }
 
     if (ret != 0) {
-        free(name);
+        free_on_error(name);
         return -1;
     }
 
@@ -327,7 +329,7 @@ int place_probe_mode(const char *target, mode_t mode, size_t slot,
     char *dir, *name;
     size_t i;
     bool left;
-    int ret, saved_errno;
+    int ret;
 
     dir = path_dir(target);
     if (dir == NULL) {
@@ -343,20 +345,14 @@ int place_probe_mode(const char *target, mode_t mode, size_t slot,
 
     mc.mode = mode;
     if (temp_make(target, slot, TEMP_OPEN, &mc, &name) != 0) {
-        saved_errno = errno;
-        free(dir);
-        errno = saved_errno;
-        return -1;
+        goto out_free_dir;
     }
 
     ret = close(mc.fd);
-    saved_errno = errno;
     left = pending_remove(slot) != 0;
-    free(name);
+    free_on_error(name);
     if (ret != 0) {
-        free(dir);
-        errno = saved_errno;
-        return -1;
+        goto out_free_dir;
     }
 
     *granted = mc.st.st_mode;
@@ -369,6 +365,10 @@ int place_probe_mode(const char *target, mode_t mode, size_t slot,
     }
 
     return left ? 1 : 0;
+
+out_free_dir:
+    free_on_error(dir);
+    return -1;
 }
 
 void place_probe_reset(void)

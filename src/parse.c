@@ -40,11 +40,10 @@ static uintmax_t off_t_max_value(void);
 /* Exits on invalid input. */
 mode_t parse_mode(const char *mode_str)
 {
-    char *endptr;
+    char *endptr, op;
     unsigned long val;
     mode_t mode, who, perms;
     const char *p;
-    char op;
 
     if (*mode_str == '\0') {
         error_exit("invalid mode: '%s'\n", mode_str);

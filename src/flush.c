@@ -299,12 +299,11 @@ void flush_set_run(void)
 {
     struct stat st;
     char *names[NEWFILE_BATCH];
-    int fds[NEWFILE_BATCH], errs[NEWFILE_BATCH];
+    int fds[NEWFILE_BATCH], errs[NEWFILE_BATCH], fd;
     dev_t devs[NEWFILE_BATCH];
     ino_t inos[NEWFILE_BATCH];
     bool known[NEWFILE_BATCH];
     size_t i, j, n;
-    int fd;
 
     n = 0;
     for (i = 0; i < ndirs; i++) {

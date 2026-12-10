@@ -9,6 +9,7 @@
 
 #include "newfile.h"
 #include "backup.h"
+#include "error.h"
 #include "paths.h"
 #include "pending.h"
 #include "place.h"
@@ -38,6 +39,7 @@ struct backup_dir {
 static int digits_cmp(const char *a, const char *b);
 static int digits_inc(char **digits);
 static int entry_cmp(const void *a, const void *b);
+static int base_cmp(const void *name, const void *entry);
 static bool backup_split(const char *name, size_t *baselen,
                          const char **digits);
 static int backup_dir_list(struct backup_dir *bd);
@@ -106,6 +108,12 @@ static int entry_cmp(const void *a, const void *b)
 {
     return strcmp(((const struct backup_entry *)a)->base,
                   ((const struct backup_entry *)b)->base);
+}
+
+/* name is the file name to find, entry an array element. */
+static int base_cmp(const void *name, const void *entry)
+{
+    return strcmp(name, ((const struct backup_entry *)entry)->base);
 }
 
 /* True for base.~n~, n from 1 up, with *baselen and *digits set. */
@@ -307,15 +315,12 @@ static int backup_best(const char *filepath, char **best_out)
 static struct backup_entry *backup_find(const struct backup_dir *bd,
                                         const char *filepath)
 {
-    struct backup_entry key;
-
     if (bd->n == 0) {
         return NULL;
     }
 
-    key.base = (char *)(filepath + path_dir_len(filepath));
-    key.digits = NULL;
-    return bsearch(&key, bd->entries, bd->n, sizeof(*bd->entries), entry_cmp);
+    return bsearch(filepath + path_dir_len(filepath), bd->entries, bd->n,
+                   sizeof(*bd->entries), base_cmp);
 }
 
 static void backup_note(const char *filepath, const char *digits)
@@ -419,7 +424,7 @@ static int backup_next(const char *filepath, const char *control,
             return -1;
         }
     } else if (digits_inc(&best) != 0) {
-        free(best);
+        free_on_error(best);
         return -1;
     }
 
@@ -427,17 +432,26 @@ static int backup_next(const char *filepath, const char *control,
     return 0;
 }
 
+/* filepath~ if digits is "", else filepath.~digits~.  NULL with errno set. */
 static char *backup_name(const char *filepath, const char *digits)
 {
     char *name;
     size_t bufsz;
+    int len;
 
-    bufsz = strlen(filepath) + strlen(digits) + sizeof ".~~";
+    bufsz = strlen(filepath)
+            + ((*digits == '\0') ? sizeof "~" : strlen(digits) + sizeof ".~~");
     name = malloc(bufsz);
-    if (name != NULL
-        && snprintf(name, bufsz, "%s.~%s~", filepath, digits) < 0) {
-        free(name);
-        name = NULL;
+    if (name == NULL) {
+        return NULL;
+    }
+
+    len = (*digits == '\0')
+              ? snprintf(name, bufsz, "%s~", filepath)
+              : snprintf(name, bufsz, "%s.~%s~", filepath, digits);
+    if (len < 0) {
+        free_on_error(name);
+        return NULL;
     }
 
     return name;
@@ -478,7 +492,7 @@ static int backup_numbered(const char *filepath, const struct stat *st,
             return 0;
         }
 
-        free(name);
+        free_on_error(name);
         if (errno != EEXIST || digits_inc(digits) != 0) {
             return -1;
         }
@@ -493,16 +507,10 @@ static int backup_simple(const char *filepath, const struct stat *st,
                          char **backup_name_out)
 {
     char *name, *tmp;
-    size_t bufsz;
     int ret;
 
-    bufsz = strlen(filepath) + sizeof "~";
-    name = malloc(bufsz);
+    name = backup_name(filepath, "");
     if (name == NULL) {
-        return -1;
-    }
-    if (snprintf(name, bufsz, "%s~", filepath) < 0) {
-        free(name);
         return -1;
     }
 
@@ -513,15 +521,12 @@ static int backup_simple(const char *filepath, const struct stat *st,
 
     if (errno != EEXIST
         || place_temp_alias(filepath, st, PENDING_BACKUP, &tmp) != 0) {
-        free(name);
-        return -1;
+        goto out_free_name;
     }
 
     if (rename(tmp, name) != 0) {
         pending_remove(PENDING_BACKUP);
-        free(tmp);
-        free(name);
-        return -1;
+        goto out_free_tmp;
     }
 
     ret = (pending_remove(PENDING_BACKUP) == 0) ? 0 : 1;
@@ -529,6 +534,12 @@ static int backup_simple(const char *filepath, const struct stat *st,
 
     *backup_name_out = name;
     return ret;
+
+out_free_tmp:
+    free_on_error(tmp);
+out_free_name:
+    free_on_error(name);
+    return -1;
 }
 
 /*
@@ -539,7 +550,7 @@ int backup_make(const char *filepath, const char *control,
                 char **backup_name_out, struct stat *st_out)
 {
     char *digits;
-    int ret, saved_errno;
+    int ret;
 
     *backup_name_out = NULL;
 
@@ -565,9 +576,7 @@ int backup_make(const char *filepath, const char *control,
     }
 
     ret = backup_numbered(filepath, st_out, &digits, backup_name_out);
-    saved_errno = errno;
-    free(digits);
-    errno = saved_errno;
+    free_on_error(digits);
 
     return ret;
 }

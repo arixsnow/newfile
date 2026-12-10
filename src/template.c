@@ -7,6 +7,10 @@
 
 /* template.c - what a new file starts out holding */
 
+#ifndef _DEFAULT_SOURCE
+#define _DEFAULT_SOURCE
+#endif
+
 #include "newfile.h"
 #include "template.h"
 #include "error.h"
@@ -24,8 +28,13 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#if defined(S_BLKSIZE) && !defined(NEWFILE_NO_FASTIO)
+#define ST_NBLOCKSIZE S_BLKSIZE
+#else
 #define ST_NBLOCKSIZE 512
-#define ZERO_BLOCK    4096
+#endif
+
+#define ZERO_BLOCK 4096
 
 enum tmpl_kind {
     TMPL_EXTENTS,
@@ -59,7 +68,6 @@ static int copy_buffered(int dst_fd, int src_fd)
     char *buf;
     size_t bufsize;
     ssize_t nread;
-    int saved_errno;
 
     bufsize = io_bufsize(dst_fd);
     buf = io_bufalloc(bufsize);
@@ -69,22 +77,20 @@ static int copy_buffered(int dst_fd, int src_fd)
 
     while ((nread = read(src_fd, buf, bufsize)) > 0) {
         if (io_write(dst_fd, buf, (size_t)nread) != 0) {
-            saved_errno = errno;
-            free(buf);
-            errno = saved_errno;
-            return -1;
+            goto out_free_buf;
         }
     }
 
     if (nread == -1) {
-        saved_errno = errno;
-        free(buf);
-        errno = saved_errno;
-        return -1;
+        goto out_free_buf;
     }
 
     free(buf);
     return 0;
+
+out_free_buf:
+    free_on_error(buf);
+    return -1;
 }
 
 static int copy_stream(int dst_fd, int src_fd)
@@ -104,7 +110,7 @@ static int copy_extents(int dst_fd, int src_fd, off_t size)
     struct copy_buf cb;
     off_t from, start, end, src_off, dst_off, written;
     bool overstated;
-    int found, ret, saved_errno;
+    int found, ret;
 
     cb.data = NULL;
     cb.size = 0;
@@ -123,10 +129,7 @@ static int copy_extents(int dst_fd, int src_fd, off_t size)
             ret = copy_slow(dst_fd, src_fd, &src_off, &dst_off, end, &cb);
         }
         if (ret < 0) {
-            saved_errno = errno;
-            free(cb.data);
-            errno = saved_errno;
-            return -1;
+            goto out_free_buf;
         }
 
         overstated = ret == 1;
@@ -134,17 +137,20 @@ static int copy_extents(int dst_fd, int src_fd, off_t size)
         from = end;
     }
 
-    free(cb.data);
-
     if (found < 0) {
-        return -1;
+        goto out_free_buf;
     }
+    free(cb.data);
 
     if (written < size && !overstated && ftruncate(dst_fd, size) != 0) {
         return -1;
     }
 
     return 0;
+
+out_free_buf:
+    free_on_error(cb.data);
+    return -1;
 }
 
 /* Returns 0, 1 when the source ends early, or -1 with errno set. */
@@ -213,7 +219,6 @@ static int copy_zeros(int dst_fd, int src_fd, off_t size)
     size_t bufsize, blksize, chunk, i, len;
     ssize_t nread;
     off_t off;
-    int saved_errno;
 
     bufsize = io_bufsize(src_fd);
     blksize = ZERO_BLOCK;
@@ -234,7 +239,7 @@ static int copy_zeros(int dst_fd, int src_fd, off_t size)
                     : (size_t)(size - off);
         nread = pread(src_fd, buf, chunk, off);
         if (nread < 0) {
-            goto fail;
+            goto out_free_buf;
         }
 
         if (nread == 0) {
@@ -245,7 +250,7 @@ static int copy_zeros(int dst_fd, int src_fd, off_t size)
             len = ((size_t)nread - i < blksize) ? (size_t)nread - i : blksize;
             if (!all_zero(buf + i, len)
                 && io_pwrite(dst_fd, buf + i, len, off + (off_t)i) != 0) {
-                goto fail;
+                goto out_free_buf;
             }
         }
         off += nread;
@@ -254,10 +259,8 @@ static int copy_zeros(int dst_fd, int src_fd, off_t size)
     free(buf);
     return ftruncate(dst_fd, off);
 
-fail:
-    saved_errno = errno;
-    free(buf);
-    errno = saved_errno;
+out_free_buf:
+    free_on_error(buf);
     return -1;
 }
 
@@ -298,8 +301,13 @@ static int spool_open(void)
         error_print("warning: cannot remove '%s': %s\n", path, strerror(errno));
     }
     pending_release(&old);
-    free(path);
 
+    if (fd == -1) {
+        free_on_error(path);
+        return -1;
+    }
+
+    free(path);
     return fd;
 }
 

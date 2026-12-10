@@ -1,3 +1,46 @@
+2026-12-10  Arka Mondal  <arka@arkamondal.net>
+
+	Version 0.3.1.
+
+	* src/paths.c: With -p, first check the whole parent directory with
+	one stat(2), and skip the mkdir(2) calls when it exists.
+	* src/error.c, src/error.h: New function free_on_error, which frees
+	memory and keeps errno unmodified.
+	* src/backup.c, src/io.c, src/paths.c, src/place.c, src/template.c:
+	Keep errno on every path that frees memory after a failure.  Free
+	once, at the end of a function, when several failures share the
+	same cleanup.
+	* src/backup.c: Search the list of backups with the file name as the
+	key.  Build the simple and the numbered backup names in one
+	function.
+	* src/batch.c: Work out each file's directory once and keep it.
+	* src/place.c: Get getentropy from <unistd.h> instead of declaring
+	it.
+	* src/template.c: Take the unit of st_blocks from S_BLKSIZE in
+	<sys/stat.h>.  Use 512 when it is missing, or when NEWFILE_NO_FASTIO
+	turns off the Linux-only calls.
+	* src/fastio.c: Pass no flags to splice(2).
+	* src/batch.c, src/flush.c, src/options.c, src/parse.c, src/paths.c:
+	Declare variables of the same type on one line.
+	* .clang-tidy: Allow the name _DEFAULT_SOURCE.
+	* Makefile: Add -Wformat, -Wformat=2, -Wconversion,
+	-Wimplicit-fallthrough, -Werror=format-security, -U_FORTIFY_SOURCE
+	and -fstack-clash-protection to the default compiler flags, and
+	remove -Werror.  Add -Wl,-z,noexecstack, -Wl,--as-needed and
+	-Wl,--no-copy-dt-needed-entries to the default linker flags.  New
+	variable WERROR, added to the compiler flags.  check-style fails on
+	a line wider than 80 columns.  Set VERSION to 0.3.1.
+	* tests/ci/build.sh, tests/ci/bench.sh: Build with WERROR=-Werror.
+	* tests/ci/bench.sh: Name the rows of the signal hold table "old",
+	"new, ulimit -n 132" and "new, full batch".
+	* README.md: Describe WERROR.
+	* tests/cases/syscalls.sh: Test that -p makes no mkdir(2) call when
+	every parent exists, and one call for each missing parent.
+	* bench/run_bench.sh: Add a case for -p with existing parents.
+	Count system calls for both builds being compared.
+	* doc/newfile.1: Set the version to 0.3.1 and the date to
+	2026-12-10.
+
 2026-12-02  Arka Mondal  <arka@arkamondal.net>
 
 	* src/batch.c, src/newfile.h, src/fastio.c, src/fastio.h: Size each

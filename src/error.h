@@ -18,5 +18,6 @@ extern const char *program_name;
 void error_exit(const char *format, ...) ATTR_NORETURN ATTR_PRINTF(1, 2);
 void error_print(const char *format, ...) ATTR_PRINTF(1, 2);
 bool error_close_std(void);
+void free_on_error(void *ptr);
 
 #endif

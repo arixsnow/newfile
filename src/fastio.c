@@ -261,7 +261,7 @@ int fast_splice(int dst_fd, int src_fd)
 
     moved = false;
     while (1) {
-        nmoved = splice(src_fd, NULL, dst_fd, NULL, SPLICE_MAX, SPLICE_F_MOVE);
+        nmoved = splice(src_fd, NULL, dst_fd, NULL, SPLICE_MAX, 0);
         if (nmoved == 0) {
             return 0;
         }

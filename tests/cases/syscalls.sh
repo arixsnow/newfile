@@ -32,6 +32,8 @@ the next operand lists the directory again"
 STDFDS="with stdout and stderr closed no file is opened as descriptor 1 or 2"
 SPLICE="a template piped to one file moves every byte with splice
 a template piped to one file reads nothing into a buffer"
+PARENTS="-p with every parent there makes no mkdir call
+-p makes each missing parent once"
 
 skip_each() {
     while read -r d; do
@@ -59,7 +61,8 @@ $RACE
 $HOLDER
 $LISTING
 $STDFDS
-$SPLICE" "$T_WHY"
+$SPLICE
+$PARENTS" "$T_WHY"
     tap_done
 fi
 
@@ -248,5 +251,16 @@ if [ "$(bytes_moved splice sp2.log)" -eq 4 ]; then
 else
     skip_each "$SPLICE" "the template for several files is not spliced here"
 fi
+
+begin parents
+mkdirs_made() {
+    grep -c -E 'mkdir(at)?\(.*\) += 0$' "$1"
+}
+mkdir -p pa/b/c
+probe pa1.log -e trace=mkdir,mkdirat "$NEWFILE" -p pa/b/c/f1 pa/b/c/f2
+check_eq "-p with every parent there makes no mkdir call" 0 \
+    "$(grep -c -E 'mkdir(at)?\(' pa1.log)"
+probe pa2.log -e trace=mkdir,mkdirat "$NEWFILE" -p pa/x/y/f
+check_eq "-p makes each missing parent once" 2 "$(mkdirs_made pa2.log)"
 
 tap_done

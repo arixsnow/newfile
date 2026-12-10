@@ -347,11 +347,9 @@ static void sort_idx(size_t *idx, size_t n, bool by_name)
 
 static void put_synopsis(FILE *fp, size_t width)
 {
-    char line[SYNOPSIS_MAX];
-    char cluster[NOPTIONS + 1];
+    char line[SYNOPSIS_MAX], cluster[NOPTIONS + 1], held;
     size_t shorts[NOPTIONS], longs[NOPTIONS];
     size_t i, j, n, nshort, nlong, ncluster, indent;
-    char held;
 
     ncluster = 0;
     nshort = 0;

@@ -28,7 +28,7 @@ build() {
 }
 
 build_config() {
-    build "$1-$2" CC="$1" CPPFLAGS="$(flags "$2")"
+    build "$1-$2" CC="$1" CPPFLAGS="$(flags "$2")" WERROR=-Werror
 }
 
 build_package() {

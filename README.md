@@ -68,7 +68,8 @@ make install PREFIX=/usr DESTDIR=/tmp/pkg
 ```
 
 `CC`, `CFLAGS`, `CPPFLAGS` and `LDFLAGS` are read from the environment or the
-command line. A `CFLAGS` value replaces the default flags.
+command line. A `CFLAGS` or `LDFLAGS` value replaces the default flags.
+`WERROR=-Werror` turns warnings into errors, as the checks do.
 
 The checks also run in containers. The host needs podman and `/dev/fuse`, and
 `/dev/kvm` for the filesystem checks:

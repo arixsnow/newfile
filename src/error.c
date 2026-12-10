@@ -81,6 +81,16 @@ static bool close_stream(FILE *stream)
     return !prev_fail && !close_fail;
 }
 
+/* errno is kept. */
+void free_on_error(void *ptr)
+{
+    int saved_errno;
+
+    saved_errno = errno;
+    free(ptr);
+    errno = saved_errno;
+}
+
 /* Returns false, after reporting a stdout failure, if either stream failed. */
 bool error_close_std(void)
 {

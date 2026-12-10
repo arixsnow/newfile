@@ -38,6 +38,7 @@ enum op_way {
 
 struct op {
     const char *path;
+    char *dir;
     char *tmppath;
     char *backup_name;
     char *spare;
@@ -63,13 +64,12 @@ static int close_op(struct op *op, size_t slot, const char *what);
 static void flush_batch(struct op *ops, size_t n);
 static void name_one(struct op *op, size_t slot, const struct file_spec *spec);
 static void settle_batch(struct op *ops, size_t n);
-static int replace_one(struct op *op, size_t slot, const char *dir,
+static int replace_one(struct op *op, size_t slot,
                        const struct file_spec *spec);
 static bool report_one(struct op *op, const struct file_spec *spec);
 static int apply_size(int fd, off_t target, bool sparse, bool tail_hole,
                       bool filled);
 static void drop_spares(struct op *ops, size_t n);
-static bool dir_unflushed(const char *path);
 
 static sigset_t spare_mask;
 static bool spare_held;
@@ -142,7 +142,7 @@ static void drop_spares(struct op *ops, size_t n)
             continue;
         }
 
-        if (dir_unflushed(op->path)) {
+        if (flush_set_failed(op->dir)) {
             error_print("warning: kept '%s', the old '%s'\n", op->spare,
                         op->path);
             pending_clear(i);
@@ -157,22 +157,6 @@ static void drop_spares(struct op *ops, size_t n)
         spare_held = false;
         pending_release(&spare_mask);
     }
-}
-
-/* True when the directory holding path failed to flush in this batch. */
-static bool dir_unflushed(const char *path)
-{
-    char *dir;
-    bool failed;
-
-    dir = path_dir(path);
-    if (dir == NULL) {
-        return true;
-    }
-    failed = flush_set_failed(dir);
-    free(dir);
-
-    return failed;
 }
 
 /* Returns the number of open descriptors below limit. */
@@ -246,6 +230,7 @@ static void build_one(struct op *op, size_t slot, const struct file_spec *spec)
     size_t len;
     bool content;
 
+    op->dir = NULL;
     op->tmppath = NULL;
     op->backup_name = NULL;
     op->spare = NULL;
@@ -258,6 +243,12 @@ static void build_one(struct op *op, size_t slot, const struct file_spec *spec)
     len = strlen(op->path);
     if (len == 0 || op->path[len - 1] == '/') {
         errno = (len == 0) ? ENOENT : EISDIR;
+        op_fail(op, slot, "cannot create");
+        return;
+    }
+
+    op->dir = path_dir(op->path);
+    if (op->dir == NULL) {
         op_fail(op, slot, "cannot create");
         return;
     }
@@ -297,20 +288,12 @@ static int open_built(struct op *op, size_t slot, const struct file_spec *spec,
 {
     struct stat st;
     mode_t open_mode;
-    char *dir;
     int ret;
 
     open_mode = spec->absolute_given ? S_IRUSR | S_IWUSR : spec->mode;
     *granted = spec->mode;
 
-    dir = path_dir(op->path);
-    if (dir == NULL) {
-        op_fail(op, slot, "cannot create");
-        return -1;
-    }
-    ret = fast_tmpfile(dir, open_mode, &op->fd);
-    free(dir);
-
+    ret = fast_tmpfile(op->dir, open_mode, &op->fd);
     if (ret == 0) {
         op->way = WAY_UNNAMED;
         if (fstat(op->fd, &st) == 0) {
@@ -452,8 +435,7 @@ static int close_op(struct op *op, size_t slot, const char *what)
 
 static void flush_batch(struct op *ops, size_t n)
 {
-    size_t idx[NEWFILE_BATCH];
-    size_t i, k;
+    size_t idx[NEWFILE_BATCH], i, k;
 
     k = flush_ops(ops, n, idx);
     for (i = 0; i < k; i++) {
@@ -465,16 +447,9 @@ static void flush_batch(struct op *ops, size_t n)
 
 static void name_one(struct op *op, size_t slot, const struct file_spec *spec)
 {
-    char *dir;
     bool linked;
 
     if (op->fail != NULL) {
-        return;
-    }
-
-    dir = path_dir(op->path);
-    if (dir == NULL) {
-        op_fail(op, slot, "cannot create");
         return;
     }
 
@@ -482,23 +457,19 @@ static void name_one(struct op *op, size_t slot, const struct file_spec *spec)
         if (op->way == WAY_UNNAMED
             && place_temp_link(op->fd, op->path, slot, &op->tmppath) != 0) {
             op_fail(op, slot, "cannot create");
-            free(dir);
             return;
         }
-        if (replace_one(op, slot, dir, spec) != 0) {
-            free(dir);
+        if (replace_one(op, slot, spec) != 0) {
             return;
         }
     } else if (op->way == WAY_UNNAMED) {
         if (fast_link(op->fd, op->path) != 0) {
             op_fail(op, slot, "cannot create");
-            free(dir);
             return;
         }
     } else if (op->way == WAY_TEMP) {
         if (place_commit(op->tmppath, op->path, slot, &linked) != 0) {
             op_fail(op, slot, "cannot create");
-            free(dir);
             return;
         }
         if (!linked) {
@@ -511,14 +482,12 @@ static void name_one(struct op *op, size_t slot, const struct file_spec *spec)
         pending_clear(slot);
     }
 
-    flush_set_add(dir);
-    free(dir);
+    flush_set_add(op->dir);
 }
 
 static void settle_batch(struct op *ops, size_t n)
 {
-    size_t idx[NEWFILE_BATCH];
-    size_t i, k;
+    size_t idx[NEWFILE_BATCH], i, k;
     struct op *op;
 
     k = flush_ops(ops, n, idx);
@@ -539,8 +508,7 @@ static void settle_batch(struct op *ops, size_t n)
 }
 
 /* Returns 0, or -1 with the failure recorded in op. */
-static int replace_one(struct op *op, size_t slot, const char *dir,
-                       const struct file_spec *spec)
+static int replace_one(struct op *op, size_t slot, const struct file_spec *spec)
 {
     struct stat old;
     bool held;
@@ -575,7 +543,7 @@ static int replace_one(struct op *op, size_t slot, const char *dir,
             spare_held = false;
             pending_release(&spare_mask);
         }
-        if (ret == 1 && flush_dir(dir) != 0) {
+        if (ret == 1 && flush_dir(op->dir) != 0) {
             pending_remove(PENDING_BACKUP);
             op_fail(op, slot, "cannot back up");
             return -1;
@@ -610,6 +578,8 @@ static bool report_one(struct op *op, const struct file_spec *spec)
 
     free(op->backup_name);
     op->backup_name = NULL;
+    free(op->dir);
+    op->dir = NULL;
 
     return ok && !op->leftover;
 }
